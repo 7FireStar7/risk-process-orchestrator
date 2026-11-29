@@ -1,11 +1,25 @@
 """Реестр правил: чтение YAML и синхронизация с таблицей validation_rule."""
+import os
+
 import yaml
 from psycopg.types.json import Jsonb
 
+# Быстрый загрузчик YAML (на C), если он есть в установке PyYAML
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_cache = {}   # путь -> (время изменения файла, разобранный реестр)
+
 
 def load_registry(path: str) -> dict:
+    """Читает YAML-реестр. Результат кэшируется и перечитывается только при изменении файла,
+    поэтому правка правил применяется без перезапуска, а лишнего разбора на каждый запрос нет."""
+    mtime = os.path.getmtime(path)
+    hit = _cache.get(path)
+    if hit and hit[0] == mtime:
+        return hit[1]
     with open(path, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        data = yaml.load(f, Loader=_LOADER)
+    _cache[path] = (mtime, data)
+    return data
 
 
 def sync_rules(conn, registry: dict, table: str) -> int:
