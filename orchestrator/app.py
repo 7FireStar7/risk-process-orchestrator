@@ -1,5 +1,5 @@
-"""Оркестратор (FastAPI): запускает процесс, создаёт сквозной process_id,
-вызывает сервис bb_load, записывает шаги и показывает дашборд.
+"""Оркестратор (FastAPI): запускает процесс из одного или нескольких файлов, создаёт сквозной
+process_id, вызывает сервисы по порядку из processes.yaml, записывает шаги и показывает дашборд.
 
 Запуск:  uvicorn orchestrator.app:app --port 8000
 Дашборд: http://localhost:8000      Swagger: http://localhost:8000/docs
@@ -11,65 +11,90 @@ from pathlib import Path
 
 import httpx
 import psycopg
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 import dashboard as dash
 from bb_load.config import db_conninfo, load_env
 from .db import create_process
-from .pipeline import BB_LOAD_URL, run_pipeline
+from .pipeline import run_pipeline
+from .routing import load_config, match_files, problem_text, service_url
 
 load_env()
 INCOMING = Path("incoming")
 
 app = FastAPI(
     title="Оркестратор бизнес-процессов",
-    description="Запускает обработку файла, передаёт сервису сквозной идентификатор "
-                "(X-Correlation-ID) и записывает статус и время каждого шага.",
-    version="0.1.0",
+    description="Запускает обработку файлов, передаёт сервисам сквозной идентификатор "
+                "(X-Correlation-ID) и записывает статус и время каждого шага. "
+                "Какому сервису и таблице принадлежит файл, определяется по имени файла (processes.yaml).",
+    version="0.2.0",
 )
 
 
-def _service_tables():
-    """Список таблиц от сервиса или None, если сервис недоступен."""
-    try:
-        r = httpx.get(f"{BB_LOAD_URL}/v1/tables", timeout=2)
-        r.raise_for_status()
-        return [t["table"] for t in r.json()]
-    except Exception:
-        return None
+def _safe_name(upload: UploadFile) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "_", Path(upload.filename or "file.csv").name)
 
 
-def _launch_form(tables) -> str:
-    if tables is not None:
-        status = '<span class="badge ok">bb_load доступен</span>'
-        field = ('<select name="table">' + "".join(f'<option>{dash.esc(t)}</option>' for t in tables)
-                 + "</select>")
-    else:
-        status = '<span class="badge err">bb_load недоступен</span>'
-        field = '<input name="table" placeholder="cbonds_tradings_stocks" required>'
-    return ('<div class="card"><h2>Запуск процесса &nbsp;' + status + "</h2>"
+def _services_status(config) -> dict:
+    status = {}
+    for name, svc in config["services"].items():
+        try:
+            status[name] = httpx.get(service_url(svc) + "/health", timeout=2).status_code == 200
+        except Exception:
+            status[name] = False
+    return status
+
+
+def _launch_form(config, status) -> str:
+    badges = " ".join(
+        f'<span class="badge {"ok" if ok else "err"}">{dash.esc(n)} {"доступен" if ok else "недоступен"}</span>'
+        for n, ok in status.items())
+    patterns = "".join(
+        f"<tr><td class='mono'>{dash.esc(pat)}</td><td>{dash.esc(sname)}</td><td>{dash.esc(t)}</td></tr>"
+        for sname, svc in config["services"].items() for t, pat in svc["tables"].items())
+    return ('<div class="card"><h2>Запуск процесса &nbsp;' + badges + "</h2>"
             '<form method="post" action="/launch" enctype="multipart/form-data" '
             'style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">'
-            + field + '<input type="file" name="file" id="file" accept=".csv" required>'
-            '<button type="submit" class="go">Запустить</button></form></div>')
+            '<input type="file" name="files" id="file" accept=".csv" multiple required>'
+            '<button type="submit" class="go">Запустить</button>'
+            '<span class="muted">Можно выбрать несколько файлов: таблица определяется по имени файла.</span></form>'
+            "<details style='margin-top:10px'><summary class='muted'>Какие имена файлов распознаются</summary>"
+            "<table><tr><th>Шаблон имени</th><th>Сервис</th><th>Таблица</th></tr>" + patterns +
+            "</table></details></div>")
 
 
-def _start(table: str, upload: UploadFile, background: BackgroundTasks) -> str:
-    safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(upload.filename or "file.csv").name)
-    INCOMING.mkdir(exist_ok=True)
+def _start(files, background: BackgroundTasks) -> str:
+    """Определяет таблицы по именам файлов, создаёт процесс, сохраняет файлы, запускает обработку."""
+    config = load_config()
+    uploads = {}
+    for f in files:
+        name = _safe_name(f)
+        if name in uploads:
+            raise ValueError(f"Файл {name} выбран дважды")
+        uploads[name] = f
+    jobs, unmatched, ambiguous = match_files(config, list(uploads))
+    if unmatched or ambiguous or not jobs:
+        raise ValueError("\n".join(problem_text(config, unmatched, ambiguous)) or "Файлы не выбраны")
     with psycopg.connect(db_conninfo()) as conn:
-        pid, sids = create_process(conn, table, safe)
-    dest = (INCOMING / f"{pid}__{safe}").resolve()
-    with open(dest, "wb") as f:
-        shutil.copyfileobj(upload.file, f)
-    background.add_task(_run, pid, sids, table, str(dest))
+        pid = create_process(conn, jobs)
+    INCOMING.mkdir(exist_ok=True)
+    saved = {}
+    for job in jobs:
+        name = job["file_name"]
+        if name not in saved:
+            dest = (INCOMING / f"{pid}__{name}").resolve()
+            with open(dest, "wb") as out:
+                shutil.copyfileobj(uploads[name].file, out)
+            saved[name] = str(dest)
+        job["file_path"] = saved[name]
+    background.add_task(_run, pid, jobs, config)
     return pid
 
 
-def _run(pid, sids, table, path):
+def _run(pid, jobs, config):
     with psycopg.connect(db_conninfo()) as conn:
-        run_pipeline(conn, pid, sids, table, path)
+        run_pipeline(conn, pid, jobs, config)
 
 
 def _uuid_or_404(value: str) -> str:
@@ -79,19 +104,30 @@ def _uuid_or_404(value: str) -> str:
         raise HTTPException(404, "Неверный идентификатор")
 
 
+def _error_page(message: str) -> HTMLResponse:
+    lines = "<br>".join(dash.esc(m) for m in message.split("\n"))
+    body = ('<p><a class="row" href="/">← назад</a></p>'
+            f'<div class="card"><h2>Запуск не создан</h2><p>{lines}</p></div>')
+    return HTMLResponse(dash.page("Ошибка запуска", body, False), status_code=400)
+
+
 # -------------------------------------------------------------- веб-интерфейс
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def index():
-    tables = _service_tables()
+    config = load_config()
+    status = _services_status(config)
     with psycopg.connect(db_conninfo()) as conn:
         runs, state = dash.fetch_runs(conn), dash.fetch_state(conn)
     return dash.render_index(runs, state, dash.demo_mode(),
-                             extra_html=_launch_form(tables), refresh="smart")
+                             extra_html=_launch_form(config, status), refresh="smart")
 
 
 @app.post("/launch", include_in_schema=False)
-def launch(background: BackgroundTasks, table: str = Form(...), file: UploadFile = File(...)):
-    pid = _start(table, file, background)
+def launch(background: BackgroundTasks, files: list[UploadFile] = File(...)):
+    try:
+        pid = _start(files, background)
+    except ValueError as e:
+        return _error_page(str(e))
     return RedirectResponse(f"/run/{pid}", status_code=303)
 
 
@@ -120,15 +156,27 @@ def reset():
 
 
 # ------------------------------------------------------------------------ API
-@app.get("/health", summary="Проверка, что оркестратор работает")
+@app.get("/health", summary="Проверка, что оркестратор и сервисы работают")
 def health():
-    return {"status": "ok", "service": "orchestrator", "bb_load_url": BB_LOAD_URL,
-            "bb_load_available": _service_tables() is not None}
+    config = load_config()
+    return {"status": "ok", "service": "orchestrator", "services": _services_status(config)}
 
 
-@app.post("/api/processes", status_code=202, summary="Запустить процесс обработки файла")
-def api_start(background: BackgroundTasks, table: str = Form(...), file: UploadFile = File(...)):
-    pid = _start(table, file, background)
+@app.get("/api/config", summary="Какие сервисы, шаги и шаблоны имён файлов настроены")
+def api_config():
+    config = load_config()
+    return {"process": config.get("process"), "on_job_error": config.get("on_job_error", "continue"),
+            "services": {n: {"url": service_url(s), "steps": s["steps"], "tables": s["tables"]}
+                         for n, s in config["services"].items()}}
+
+
+@app.post("/api/processes", status_code=202,
+          summary="Запустить процесс: один или несколько CSV-файлов, таблица определяется по имени файла")
+def api_start(background: BackgroundTasks, files: list[UploadFile] = File(...)):
+    try:
+        pid = _start(files, background)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return {"process_id": pid, "status_url": f"/api/processes/{pid}", "page": f"/run/{pid}"}
 
 
@@ -137,7 +185,7 @@ def api_list():
     with psycopg.connect(db_conninfo()) as conn:
         runs = dash.fetch_runs(conn)
     return [{"process_id": str(r[0]), "status": r[1], "created_at": r[2].isoformat(),
-             "table": r[3], "duration_ms": r[4], "issues": r[5]} for r in runs]
+             "tables": r[3], "duration_ms": r[4], "issues": r[5]} for r in runs]
 
 
 @app.get("/api/processes/{process_id}", summary="Цепочка шагов запуска по сквозному ID")
@@ -149,11 +197,11 @@ def api_process(process_id: str):
         raise HTTPException(404, "Запуск не найден")
     proc, steps, issues, _ = data
     return {
-        "process_id": str(proc[0]), "status": proc[1], "table": proc[5], "file": proc[6],
-        "created_at": proc[2].isoformat(),
-        "steps": [{"order": s[0], "service": s[1], "step": s[2], "status": s[3], "duration_ms": s[4],
-                   "rows_read": s[5], "rows_loaded": s[6], "rows_rejected": s[7], "message": s[8]}
-                  for s in steps],
-        "issues": [{"severity": i[0], "step": i[1], "column": i[2], "issue_type": i[3],
+        "process_id": str(proc[0]), "status": proc[1], "created_at": proc[2].isoformat(),
+        "jobs": (proc[5] or {}).get("jobs", []),
+        "steps": [{"order": s[0], "service": s[1], "table": s[9], "step": s[2], "status": s[3],
+                   "duration_ms": s[4], "rows_read": s[5], "rows_loaded": s[6],
+                   "rows_rejected": s[7], "message": s[8]} for s in steps],
+        "issues": [{"severity": i[0], "table": i[6], "step": i[1], "column": i[2], "issue_type": i[3],
                     "rows_bad": i[4], "rows_total": i[5]} for i in issues],
     }

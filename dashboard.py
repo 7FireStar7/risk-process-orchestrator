@@ -40,7 +40,10 @@ $$;
 # ---------------------------------------------------------------- данные
 def fetch_runs(conn):
     return conn.execute(
-        "SELECT p.process_id, p.status, p.created_at, p.params->>'table', "
+        "SELECT p.process_id, p.status, p.created_at, "
+        "       COALESCE((SELECT string_agg(DISTINCT s.table_name, ', ' ORDER BY s.table_name) "
+        "                 FROM step_run s WHERE s.process_id = p.process_id AND s.table_name IS NOT NULL), "
+        "                p.params->>'table'), "
         "       round(extract(epoch FROM (p.finished_at - p.started_at)) * 1000)::int, "
         "       (SELECT count(*) FROM validation_issue i WHERE i.process_id = p.process_id) "
         "FROM process_run p ORDER BY p.created_at DESC LIMIT 50").fetchall()
@@ -57,29 +60,36 @@ def fetch_state(conn):
 
 
 def fetch_run(conn, pid):
+    """Возвращает (запуск, шаги, проблемы, превью чистых таблиц) или None."""
     proc = conn.execute(
-        "SELECT process_id, status, created_at, started_at, finished_at, params->>'table', params->>'file' "
+        "SELECT process_id, status, created_at, started_at, finished_at, params "
         "FROM process_run WHERE process_id = %s", (pid,)).fetchone()
     if not proc:
         return None
     steps = conn.execute(
         "SELECT step_order, service, step_name, status, duration_ms, rows_read, rows_loaded, "
-        "rows_rejected, message FROM v_step_timeline WHERE process_id = %s ORDER BY step_order",
-        (pid,)).fetchall()
+        "rows_rejected, message, table_name FROM v_step_timeline WHERE process_id = %s "
+        "ORDER BY step_order", (pid,)).fetchall()
     issues = conn.execute(
-        "SELECT i.severity, s.step_name, i.column_name, i.issue_type, i.rows_bad, i.rows_total "
+        "SELECT i.severity, s.step_name, i.column_name, i.issue_type, i.rows_bad, i.rows_total, i.table_name "
         "FROM validation_issue i LEFT JOIN step_run s ON s.step_id = i.step_id "
-        "WHERE i.process_id = %s ORDER BY i.severity, i.column_name", (pid,)).fetchall()
-    preview = None
-    if proc[5]:
-        stg = "stg_" + proc[5]
+        "WHERE i.process_id = %s ORDER BY i.table_name, i.severity, i.column_name", (pid,)).fetchall()
+    tables = []
+    for s in steps:
+        if s[9] and s[9] not in tables:
+            tables.append(s[9])
+    if not tables and (proc[5] or {}).get("table"):          # запуск, созданный run_file.py
+        tables = [proc[5]["table"]]
+    previews = []
+    for t in tables[:3]:                                     # превью не больше трёх таблиц
+        stg = "stg_" + t
         if conn.execute("SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename=%s",
                         (stg,)).fetchone():
             cur = conn.execute(
-                sql.SQL("SELECT * FROM {} WHERE process_id = %s ORDER BY row_num LIMIT 10")
+                sql.SQL("SELECT * FROM {} WHERE process_id = %s ORDER BY row_num LIMIT 5")
                 .format(sql.Identifier(stg)), (pid,))
-            preview = (stg, [d.name for d in cur.description], cur.fetchall())
-    return proc, steps, issues, preview
+            previews.append((stg, [d.name for d in cur.description], cur.fetchall()))
+    return proc, steps, issues, previews
 
 
 def reset_all(conn):
@@ -154,11 +164,19 @@ def page(title, body, refresh=True):
             f"<main>{body}</main>{script}</body></html>")
 
 
+def short_tables(names):
+    """Список таблиц одной строкой: две и меньше показываем, больше сворачиваем в число."""
+    if not names:
+        return "—"
+    parts = names.split(", ")
+    return names if len(parts) <= 2 else f"{len(parts)} таблиц"
+
+
 def render_index(runs, state, demo_mode, extra_html="", refresh=True):
     if runs:
         rows = "".join(
             f'<tr><td><a class="row mono" href="/run/{esc(r[0])}">{esc(str(r[0])[:8])}…</a></td>'
-            f"<td>{esc(r[3] or '—')}</td><td>{badge(r[1])}</td><td>{fmt_dt(r[2])}</td>"
+            f"<td title=\"{esc(r[3])}\">{esc(short_tables(r[3]))}</td><td>{badge(r[1])}</td><td>{fmt_dt(r[2])}</td>"
             f"<td>{fmt_ms(r[4])}</td><td>{r[5]}</td></tr>" for r in runs)
         runs_html = ("<table><tr><th>process_id</th><th>Таблица</th><th>Статус</th><th>Создан</th>"
                      f"<th>Длительность</th><th>Проблем</th></tr>{rows}</table>")
@@ -177,40 +195,45 @@ def render_index(runs, state, demo_mode, extra_html="", refresh=True):
 
 
 def render_run(data):
-    proc, steps, issues, preview = data
-    pid, status, created, started, finished, table, file = proc
+    proc, steps, issues, previews = data
+    pid, status, created, started, finished, params = proc
+    params = params or {}
+    jobs = params.get("jobs") or ([{"table": params.get("table"), "file": params.get("file")}]
+                                  if params.get("table") else [])
     total = max([s[4] or 0 for s in steps] + [1])
     step_rows = "".join(
-        f"<tr><td>{s[0]}</td><td>{esc(s[1])}</td><td><b>{esc(s[2])}</b></td><td>{badge(s[3])}</td>"
-        f'<td style="width:22%"><div class="bar {STATUS_CLASS.get(s[3], "idle")}" '
+        f"<tr><td>{s[0]}</td><td>{esc(s[1])}</td><td class='mono'>{esc(s[9] or '—')}</td>"
+        f"<td><b>{esc(s[2])}</b></td><td>{badge(s[3])}</td>"
+        f'<td style="width:18%"><div class="bar {STATUS_CLASS.get(s[3], "idle")}" '
         f'style="width:{max(3, int((s[4] or 0) * 100 / total))}%"></div></td>'
         f"<td>{fmt_ms(s[4])}</td><td>{'' if s[5] is None else s[5]}</td>"
         f"<td>{'' if s[6] is None else s[6]}</td><td>{'' if s[7] is None else s[7]}</td>"
         f"<td class='muted'>{esc(s[8])}</td></tr>" for s in steps)
     issue_rows = "".join(
-        f"<tr><td>{badge(i[0])}</td><td>{esc(i[1])}</td><td class='mono'>{esc(i[2] or '—')}</td>"
-        f"<td>{esc(i[3])}</td><td>{'' if i[4] is None else f'{i[4]} из {i[5]}'}</td></tr>"
-        for i in issues)
-    issues_html = (f"<table><tr><th>Серьёзность</th><th>Шаг</th><th>Столбец</th><th>Тип</th>"
-                   f"<th>Строк</th></tr>{issue_rows}</table>" if issues
+        f"<tr><td>{badge(i[0])}</td><td class='mono'>{esc(i[6] or '—')}</td><td>{esc(i[1])}</td>"
+        f"<td class='mono'>{esc(i[2] or '—')}</td><td>{esc(i[3])}</td>"
+        f"<td>{'' if i[4] is None else f'{i[4]} из {i[5]}'}</td></tr>" for i in issues)
+    issues_html = (f"<table><tr><th>Серьёзность</th><th>Таблица</th><th>Шаг</th><th>Столбец</th>"
+                   f"<th>Тип</th><th>Строк</th></tr>{issue_rows}</table>" if issues
                    else '<p class="muted">Проблем не найдено.</p>')
     prev_html = ""
-    if preview:
-        name, cols, rows = preview
+    for name, cols, rows in previews:
         head = "".join(f"<th>{esc(c)}</th>" for c in cols)
         body_rows = "".join("<tr>" + "".join(f"<td class='mono'>{esc(v)}</td>" for v in r) + "</tr>"
                             for r in rows)
-        prev_html = (f'<div class="card"><h2>Чистые данные: {esc(name)} (первые 10 строк этого запуска)</h2>'
-                     f'<div class="scroll"><table><tr>{head}</tr>{body_rows}</table></div></div>')
+        prev_html += (f'<div class="card"><h2>Чистые данные: {esc(name)} (первые 5 строк этого запуска)</h2>'
+                      f'<div class="scroll"><table><tr>{head}</tr>{body_rows}</table></div></div>')
+    files = ", ".join(esc(j.get("file")) for j in jobs) or "—"
     body = (f'<p><a class="row" href="/">← все запуски</a></p>'
             f'<div class="card"><h2>Запуск</h2><div class="summary">'
             f'<div><span>process_id</span><b class="mono">{esc(pid)}</b></div>'
-            f"<div><span>Итог</span>{badge(status)}</div><div><span>Таблица</span>{esc(table or '—')}</div>"
-            f"<div><span>Файл</span>{esc(file or '—')}</div><div><span>Создан</span>{fmt_dt(created)}</div>"
+            f"<div><span>Итог</span>{badge(status)}</div>"
+            f"<div><span>Таблиц</span>{len(jobs) or '—'}</div>"
+            f"<div><span>Файлы</span>{files}</div><div><span>Создан</span>{fmt_dt(created)}</div>"
             f"</div></div>"
             f'<div class="card"><h2>Шаги</h2><div class="scroll"><table><tr><th>№</th><th>Сервис</th>'
-            f"<th>Шаг</th><th>Статус</th><th>Время</th><th></th><th>Прочитано</th><th>Загружено</th>"
-            f"<th>Отклонено</th><th>Сообщение</th></tr>{step_rows}</table></div></div>"
+            f"<th>Таблица</th><th>Шаг</th><th>Статус</th><th>Время</th><th></th><th>Прочитано</th>"
+            f"<th>Загружено</th><th>Отклонено</th><th>Сообщение</th></tr>{step_rows}</table></div></div>"
             f'<div class="card"><h2>Найденные проблемы</h2>{issues_html}</div>{prev_html}')
     return page("Запуск " + str(pid)[:8], body, refresh=status in ("NEW", "IN_PROGRESS"))
 

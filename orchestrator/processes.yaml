@@ -1,0 +1,28 @@
+# Описание бизнес-процесса: какие сервисы вызываются, в каком порядке
+# и какие файлы к какой таблице относятся.
+#
+# Чтобы добавить сервис (например, bi_load), достаточно добавить блок ниже.
+# Код сервисов менять не нужно: каждый сервис сам проверяет, что таблица есть в его реестре.
+#
+#   url_env       имя переменной в .env с адресом сервиса (необязательно)
+#   default_url   адрес по умолчанию
+#   steps         шаги, которые оркестратор вызывает у сервиса, по порядку
+#   tables        таблица: шаблон имени файла (без учёта регистра).
+#                 Порядок таблиц здесь задаёт порядок их загрузки.
+#
+# on_job_error: continue - ошибка в одной таблице не мешает загрузке остальных,
+#               stop     - после первой ошибки процесс останавливается.
+process: market_risk_data_load
+on_job_error: continue
+
+services:
+  bb_load:
+    url_env: BB_LOAD_URL
+    default_url: http://127.0.0.1:8001
+    steps: [read, load, validate, stage]
+    tables:
+      cbonds_tradings_stocks: "cbonds_tradings_stocks_*.csv"
+      olb_rtscontract: "olb_rtscontract_*.csv"
+      olb_rtsparameters: "olb_rtsparameters_*.csv"
+      olb_rtsposition: "olb_rtsposition_*.csv"
+      olb_rtsclients: "olb_rtsclients_*.csv"

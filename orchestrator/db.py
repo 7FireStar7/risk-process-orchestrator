@@ -1,22 +1,29 @@
 """Запись состояния процесса в БД: process_run, step_run, validation_issue."""
 from psycopg.types.json import Jsonb
 
-SERVICE = "bb_load"
-STEPS = [("read", 1), ("load", 2), ("validate", 3), ("stage", 4)]
 
+def create_process(conn, jobs):
+    """Создаёт один запуск и шаги всех заданий (статус PENDING).
 
-def create_process(conn, table: str, file_name: str):
-    """Создаёт запуск и четыре шага в статусе PENDING. Возвращает (process_id, {шаг: step_id})."""
+    jobs: список {service, table, file_name, steps}. В каждое задание добавляется
+    job["sids"] = {шаг: step_id}. Номера шагов сквозные по всему процессу.
+    Возвращает process_id.
+    """
+    summary = [{"service": j["service"], "table": j["table"], "file": j["file_name"]} for j in jobs]
     pid = str(conn.execute(
         "INSERT INTO process_run (process_type, params) VALUES (%s, %s) RETURNING process_id",
-        ("FILE_CHECK", Jsonb({"table": table, "file": file_name, "service": SERVICE}))).fetchone()[0])
-    sids = {}
-    for name, order in STEPS:
-        sids[name] = conn.execute(
-            "INSERT INTO step_run (process_id, service, step_name, step_order) "
-            "VALUES (%s, %s, %s, %s) RETURNING step_id", (pid, SERVICE, name, order)).fetchone()[0]
+        ("PIPELINE", Jsonb({"jobs": summary}))).fetchone()[0])
+    order = 0
+    for job in jobs:
+        job["sids"] = {}
+        for step in job["steps"]:
+            order += 1
+            job["sids"][step] = conn.execute(
+                "INSERT INTO step_run (process_id, service, step_name, step_order, table_name) "
+                "VALUES (%s, %s, %s, %s, %s) RETURNING step_id",
+                (pid, job["service"], step, order, job["table"])).fetchone()[0]
     conn.commit()
-    return pid, sids
+    return pid
 
 
 def start_step(conn, sid):

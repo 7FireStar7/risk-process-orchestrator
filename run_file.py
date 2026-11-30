@@ -125,8 +125,9 @@ def main():
         sids = {}
         for name, order in STEPS:
             sids[name] = conn.execute(
-                "INSERT INTO step_run (process_id, service, step_name, step_order) "
-                "VALUES (%s, 'bb_load', %s, %s) RETURNING step_id", (pid, name, order)).fetchone()[0]
+                "INSERT INTO step_run (process_id, service, step_name, step_order, table_name) "
+                "VALUES (%s, 'bb_load', %s, %s, %s) RETURNING step_id",
+                (pid, name, order, a.table)).fetchone()[0]
         conn.commit()
         process(conn, pid, sids, a.table, entry, a.file)
         report(conn, pid)
