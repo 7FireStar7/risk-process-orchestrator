@@ -31,6 +31,7 @@ flowchart LR
 | `process_id` (uuid) | `process_run`, `step_run`, `validation_issue`, `raw_*`, `stg_*`, имя файла в `incoming/`, журнал сервиса | оркестратор создаёт при запуске (`gen_random_uuid()` в PostgreSQL) и передаёт сервису в заголовке |
 | `row_num` | `raw_*`, `stg_*` | номер записи данных в файле (первая запись после заголовка равна 1). Связывает строку чистой таблицы с исходной |
 | `step_id` | `step_run`, `validation_issue` | связывает проблему с шагом, на котором она найдена |
+| `table_name` | `step_run`, `validation_issue` | какой таблице принадлежит шаг или проблема; один `process_id` может охватывать несколько таблиц |
 
 ## Что переносится из файла в чистую таблицу
 
@@ -69,10 +70,17 @@ SELECT step_id, column_name, severity, issue_type, rows_bad, rows_total
 FROM validation_issue WHERE process_id = '...';
 ```
 
-Из какого файла и для какой таблицы запущен процесс:
+Какие файлы и таблицы входят в процесс:
 ```sql
-SELECT params->>'table' AS table_name, params->>'file' AS file_name
-FROM process_run WHERE process_id = '...';
+SELECT j->>'service' AS service, j->>'table' AS table_name, j->>'file' AS file_name
+FROM process_run, jsonb_array_elements(params->'jobs') AS j
+WHERE process_id = '...';
+```
+
+Шаги и проблемы по таблицам одного процесса:
+```sql
+SELECT table_name, step_name, status, duration_ms, rows_loaded, rows_rejected
+FROM v_step_timeline WHERE process_id = '...' ORDER BY step_order;
 ```
 
 Строка чистой таблицы и её исходная запись:
