@@ -23,13 +23,13 @@ STATUS_CLASS = {"OK": "ok", "WARNING": "warn", "ERROR": "err",
 
 RESET_SQL = """
 DO $$
-DECLARE t text;
+DECLARE r record;
 BEGIN
-    FOR t IN SELECT tablename FROM pg_tables
-             WHERE schemaname = 'public'
+    FOR r IN SELECT schemaname, tablename FROM pg_tables
+             WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
                AND (tablename LIKE 'raw\\_%' OR tablename LIKE 'stg\\_%')
     LOOP
-        EXECUTE format('TRUNCATE TABLE %I', t);
+        EXECUTE format('TRUNCATE TABLE %I.%I', r.schemaname, r.tablename);
     END LOOP;
     TRUNCATE TABLE process_run RESTART IDENTITY CASCADE;
 END;
@@ -50,12 +50,15 @@ def fetch_runs(conn):
 
 
 def fetch_state(conn):
-    names = [r[0] for r in conn.execute(
-        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")]
+    """Число строк в каждой таблице; таблицы сервисов подписаны схемой (bb_load.raw_..., bi_load.raw_...)."""
+    pairs = conn.execute(
+        "SELECT schemaname, tablename FROM pg_tables "
+        "WHERE schemaname NOT IN ('pg_catalog', 'information_schema') "
+        "ORDER BY (schemaname <> 'public'), schemaname, tablename").fetchall()
     out = []
-    for n in names:
-        cnt = conn.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(n))).fetchone()[0]
-        out.append((n, cnt))
+    for schema, name in pairs:
+        cnt = conn.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(schema, name))).fetchone()[0]
+        out.append((name if schema == "public" else f"{schema}.{name}", cnt))
     return out
 
 
@@ -74,21 +77,21 @@ def fetch_run(conn, pid):
         "SELECT i.severity, s.step_name, i.column_name, i.issue_type, i.rows_bad, i.rows_total, i.table_name "
         "FROM validation_issue i LEFT JOIN step_run s ON s.step_id = i.step_id "
         "WHERE i.process_id = %s ORDER BY i.table_name, i.severity, i.column_name", (pid,)).fetchall()
-    tables = []
+    pairs = []                                               # (сервис, таблица) в порядке шагов
     for s in steps:
-        if s[9] and s[9] not in tables:
-            tables.append(s[9])
-    if not tables and (proc[5] or {}).get("table"):          # запуск, созданный run_file.py
-        tables = [proc[5]["table"]]
+        if s[9] and (s[1], s[9]) not in pairs:
+            pairs.append((s[1], s[9]))
+    if not pairs and (proc[5] or {}).get("table"):           # запуск, созданный run_file.py
+        pairs = [("bb_load", proc[5]["table"])]
     previews = []
-    for t in tables[:3]:                                     # превью не больше трёх таблиц
+    for service, t in pairs[:3]:                             # превью не больше трёх таблиц
         stg = "stg_" + t
-        if conn.execute("SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename=%s",
-                        (stg,)).fetchone():
+        if conn.execute("SELECT 1 FROM pg_tables WHERE schemaname = %s AND tablename = %s",
+                        (service, stg)).fetchone():
             cur = conn.execute(
                 sql.SQL("SELECT * FROM {} WHERE process_id = %s ORDER BY row_num LIMIT 5")
-                .format(sql.Identifier(stg)), (pid,))
-            previews.append((stg, [d.name for d in cur.description], cur.fetchall()))
+                .format(sql.Identifier(service, stg)), (pid,))
+            previews.append((f"{service}.{stg}", [d.name for d in cur.description], cur.fetchall()))
     return proc, steps, issues, previews
 
 
