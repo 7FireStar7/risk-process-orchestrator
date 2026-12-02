@@ -467,7 +467,7 @@ tables:
     - name: oper_date
       severity: WARNING
       type: date
-      date_format: DD.MM.YYYY
+      date_format: YYYY-MM-DD
       note: 'в выборке из 8 строк значение одно: проверить на большем файле'
     - name: processed_ts
       severity: WARNING
