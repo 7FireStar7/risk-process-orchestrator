@@ -39,3 +39,12 @@ services:
       calypso_live_trades: ["calypso_live_trades.csv", "calypso_live_trades_*.csv"]
       # в имени файла встречается как ...allcurvesquotes_, так и ...allcurvesquotes2_
       calypso_marketdataexportreport_vtb_allcurvesquotes: "calypso_marketdataexportreport_vtb_allcurvesquotes*.csv"
+      # файлы с датой и временем в имени; в riskmeasure*/rmdataitems между именем и датой есть код (например, _0918_)
+      calypso_mrm_qrm_pao_check_livetrades: "calypso_mrm_qrm_pao_check_livetrades_*.csv"
+      calypso_pao_mortage_amortization: "calypso_pao_mortage_amortization_*.csv"
+      calypso_repo_trades: "calypso_repo_trades_*.csv"
+      calypso_riskmeasure: "calypso_riskmeasure_*.csv"
+      calypso_riskmeasureelement: "calypso_riskmeasureelement_*.csv"
+      calypso_rmdataitems: "calypso_rmdataitems_*.csv"
+      calypso_trade: "calypso_trade_*.csv"
+      calypso_vtb_securities_positions: "calypso_vtb_securities_positions_*.csv"

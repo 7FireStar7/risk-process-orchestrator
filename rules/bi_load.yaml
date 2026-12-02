@@ -632,3 +632,738 @@ tables:
     - bb_unique
     - reuters
     draft: true
+  calypso_mrm_qrm_pao_check_livetrades:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 23
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+    - name: value_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: trade_id
+      severity: ERROR
+      type: integer
+      unique: true
+      note: 'ключ записи: гипотеза по выборке из 15 строк; в calypso_live_trades trade_id повторялся, проверить на полном файле'
+    - name: product_id
+      severity: WARNING
+      type: integer
+    - name: product_type
+      severity: WARNING
+      type: text
+    - name: product_subtype
+      severity: WARNING
+      type: text
+    - name: tradestatus
+      severity: WARNING
+      type: text
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: quantity
+      severity: WARNING
+      type: number
+      note: в выборке целое, но может быть дробным (type=number принимает и целые)
+    - name: book
+      severity: WARNING
+      type: text
+    - name: trade_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: book_legal_entity
+      severity: WARNING
+      type: text
+    - name: vtb_pricername
+      severity: WARNING
+      type: text
+    - name: counterparty_short_name
+      severity: WARNING
+      type: text
+    - name: maturity_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: trade_currency
+      severity: WARNING
+      type: text
+    - name: product_description
+      severity: WARNING
+      type: text
+    - name: trade_keyword_sourcesystemid
+      severity: WARNING
+      type: text
+    - name: npv
+      severity: WARNING
+      type: number
+    - name: npv_base
+      severity: WARNING
+      type: number
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYYMMDD
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    presence_only:
+    - product_extendedtype
+    - notional_currency
+    draft: true
+  calypso_pao_mortage_amortization:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 10
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 9 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+    - name: value_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 9 строк значение одно: проверить на большем файле'
+    - name: position_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 9 строк значение одно: проверить на большем файле'
+    - name: calypso_id
+      severity: WARNING
+      type: integer
+    - name: amortization_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: amortization_contractual
+      severity: WARNING
+      type: number
+    - name: amortization_modelled
+      severity: WARNING
+      type: number
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYYMMDD
+      note: 'в выборке из 9 строк значение одно: проверить на большем файле'
+    - name: processed_ts
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 9 строк значение одно: проверить на большем файле'
+    presence_only: []
+    key_note: уникального ключа в одном столбце не найдено; возможен составной ключ, проверка уникальности не включена
+    draft: true
+  calypso_repo_trades:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 32
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+    - name: value_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: trade_id
+      severity: ERROR
+      type: integer
+      unique: true
+      note: 'ключ записи: гипотеза по выборке из 15 строк; в calypso_live_trades trade_id повторялся, проверить на полном файле'
+    - name: product_type
+      severity: WARNING
+      type: text
+    - name: repo_reverse
+      severity: WARNING
+      type: text
+    - name: counterparty_attribute_siebel_code
+      severity: WARNING
+      type: text
+    - name: product_description
+      severity: WARNING
+      type: text
+    - name: product_code_isin
+      severity: WARNING
+      type: text
+    - name: trade_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: repo_start_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: repo_end_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: book
+      severity: WARNING
+      type: text
+    - name: trade_currency
+      severity: WARNING
+      type: text
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: repo_current_fixed_rate
+      severity: WARNING
+      type: number
+    - name: repo_underlying_nominal
+      severity: WARNING
+      type: number
+      note: в выборке целое, но может быть дробным (type=number принимает и целые)
+    - name: underlying_security_currency
+      severity: WARNING
+      type: text
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: repo_current_principal
+      severity: WARNING
+      type: number
+    - name: vtb_repo_cashin
+      severity: WARNING
+      type: number
+    - name: vtb_repo_cashout
+      severity: WARNING
+      type: number
+    - name: coll_quantity
+      severity: WARNING
+      type: number
+      note: в выборке целое, но может быть дробным (type=number принимает и целые)
+    - name: haircut
+      severity: WARNING
+      type: number
+      note: в выборке целое, но может быть дробным (type=number принимает и целые)
+    - name: underlying_security_name
+      severity: WARNING
+      type: text
+    - name: underlying_product_type
+      severity: WARNING
+      type: text
+    - name: counterparty
+      severity: WARNING
+      type: text
+    - name: repo_interest_rate
+      severity: WARNING
+      type: number
+    - name: dirty_price
+      severity: WARNING
+      type: number
+    - name: notional_factor
+      severity: WARNING
+      type: number
+    - name: coll_value
+      severity: WARNING
+      type: number
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYYMMDD
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    presence_only:
+    - counterparty_ogress_code
+    - repo_rate_index
+    draft: true
+  calypso_riskmeasure:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 13
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 13 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 13 строк значение одно: проверить на большем файле'
+    - name: riskmeasureelementid
+      severity: WARNING
+      type: integer
+    - name: isstaticattr
+      severity: WARNING
+      type: text
+      note: 'в выборке из 13 строк значение одно: проверить на большем файле'
+    - name: rmmktdata
+      severity: WARNING
+      type: text
+    - name: riskmeasureccy
+      severity: WARNING
+      type: text
+      note: 'в выборке из 13 строк значение одно: проверить на большем файле'
+    - name: rmunderlying
+      severity: WARNING
+      type: text
+    - name: riskmeasure
+      severity: WARNING
+      type: text
+      note: 'в выборке из 13 строк значение одно: проверить на большем файле'
+    - name: report
+      severity: WARNING
+      type: text
+      note: 'в выборке из 13 строк значение одно: проверить на большем файле'
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYYMMDD
+      note: 'в выборке из 13 строк значение одно: проверить на большем файле'
+    presence_only:
+    - riskmeasurex
+    - riskmeasurey
+    - riskmeasurez
+    key_note: уникального ключа в одном столбце не найдено; возможен составной ключ, проверка уникальности не включена
+    draft: true
+  calypso_riskmeasureelement:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 5
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: name
+      severity: WARNING
+      type: text
+    - name: id
+      severity: ERROR
+      type: integer
+      unique: true
+      note: 'ключ записи: гипотеза по выборке из 16 строк; в calypso_live_trades trade_id повторялся, проверить на полном файле'
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYYMMDD
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    presence_only: []
+    draft: true
+  calypso_rmdataitems:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 8
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: valuedate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: reportref
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    - name: tradeid
+      severity: WARNING
+      type: integer
+    - name: elementid
+      severity: WARNING
+      type: integer
+    - name: value
+      severity: WARNING
+      type: number
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYYMMDD
+      note: 'в выборке из 15 строк значение одно: проверить на большем файле'
+    presence_only: []
+    key_note: уникального ключа в одном столбце не найдено; возможен составной ключ, проверка уникальности не включена
+    draft: true
+  calypso_trade:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 60
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: id
+      severity: ERROR
+      type: integer
+      unique: true
+      note: 'ключ записи: гипотеза по выборке из 12 строк; в calypso_live_trades trade_id повторялся, проверить на полном файле'
+    - name: ispositionid
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: bookid
+      severity: WARNING
+      type: integer
+    - name: currency
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: tradecurrency
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: tradesettledate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: tradestatus
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: country
+      severity: WARNING
+      type: text
+    - name: maturitydate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: productid
+      severity: WARNING
+      type: integer
+    - name: producttype
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: productsubtype
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: productfamily
+      severity: WARNING
+      type: text
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: productcurrency
+      severity: WARNING
+      type: text
+    - name: productdescription
+      severity: WARNING
+      type: text
+    - name: tradedate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: counterpartyfullname
+      severity: WARNING
+      type: text
+    - name: counterpartyshortname
+      severity: WARNING
+      type: text
+    - name: entereddate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: quantity
+      severity: WARNING
+      type: number
+      note: в выборке целое, но может быть дробным (type=number принимает и целые)
+    - name: vtbmaturitydate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: updatedate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    - name: value_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 12 строк значение одно: проверить на большем файле'
+    presence_only:
+    - vtbunderlyingcountry
+    - ccypair
+    - issuer
+    - currentnotional
+    - productcodeindustrygroup
+    - productcodeisin
+    - productcodesecuritytype
+    - underlying
+    - underlyingsecurity
+    - underlyingsecurityname
+    - bundlename
+    - buysell
+    - expirydate
+    - fxndfresetdate
+    - issuecreditratingfitch
+    - issuecreditratingsnp
+    - issuecreditratingmoody
+    - primcur
+    - seccur
+    - underlyingproductcodeisin
+    - vtbunderlyingcountryofrisk
+    - strike
+    - issuerlongname
+    - issuercreditratingsp
+    - quotename
+    - csaid
+    - csaeligiblecurrencies
+    - csacollateralpolicy
+    - contractleexternalref
+    - contracttype
+    - contractlefullname
+    - traderoleclearer
+    - oper_date
+    - processed_ts
+    - partition_val
+    draft: true
+  calypso_vtb_securities_positions:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 65
+      allow_wrapped_fallback: true
+    columns:
+    - name: value_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: position_id
+      severity: ERROR
+      type: integer
+      unique: true
+      note: 'ключ записи: гипотеза по выборке из 14 строк; в calypso_live_trades trade_id повторялся, проверить на полном файле'
+    - name: book
+      severity: WARNING
+      type: text
+    - name: product_type
+      severity: WARNING
+      type: text
+    - name: product_code_isin
+      severity: WARNING
+      type: text
+    - name: product_code_bb_unique
+      severity: WARNING
+      type: text
+    - name: position_quantity
+      severity: WARNING
+      type: number
+    - name: product_description
+      severity: WARNING
+      type: text
+    - name: trade_currency
+      severity: WARNING
+      type: text
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: vtb_nominal
+      severity: WARNING
+      type: number
+    - name: current_notional
+      severity: WARNING
+      type: number
+    - name: quote_name
+      severity: WARNING
+      type: text
+    - name: amortizing_structure
+      severity: WARNING
+      type: text
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: maturity_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: underlying_product_code_isin
+      severity: WARNING
+      type: text
+    - name: processing_org_short_name
+      severity: WARNING
+      type: text
+    - name: trade_settle_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: vtb_strike
+      severity: WARNING
+      type: text
+      note: 'значение ''(None)'' в скобках: не считается пустым (пустым считается только '''' и None); решить'
+    - name: vtb_underlying_quotetype
+      severity: WARNING
+      type: text
+    - name: settle_cur
+      severity: WARNING
+      type: text
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: underlying_security
+      severity: WARNING
+      type: text
+    - name: vtb_bond_coupon_type
+      severity: WARNING
+      type: text
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: vtb_bond_coupon_next_change_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: vtb_bond_nearest_offer_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: vtb_bond_nearest_offer_type
+      severity: WARNING
+      type: text
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: issuer_attr_inn
+      severity: WARNING
+      type: text
+      note: 'код с ведущими нулями: хранится как text, иначе нули пропадут'
+    - name: issuer_attr_siebel_code
+      severity: WARNING
+      type: text
+      note: 'код с ведущими нулями: хранится как text, иначе нули пропадут'
+    - name: issuer_attr_ogress_code
+      severity: WARNING
+      type: text
+      note: 'код с ведущими нулями: хранится как text, иначе нули пропадут'
+    - name: issuer
+      severity: WARNING
+      type: text
+    - name: vtb_mdi_usage_for
+      severity: WARNING
+      type: text
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: vtb_cb_assets
+      severity: WARNING
+      type: number
+    - name: vtb_cb_liabilities
+      severity: WARNING
+      type: number
+    - name: trade_price
+      severity: WARNING
+      type: number
+    - name: vtb_underlying_price
+      severity: WARNING
+      type: number
+    - name: security_name
+      severity: WARNING
+      type: text
+    - name: issuer_full_name
+      severity: WARNING
+      type: text
+    - name: book_legal_entity
+      severity: WARNING
+      type: text
+    - name: current_face_value
+      severity: WARNING
+      type: number
+    - name: pricer_price_bid_vd
+      severity: WARNING
+      type: number
+    - name: coupon
+      severity: WARNING
+      type: number
+    - name: coupon_frequency
+      severity: WARNING
+      type: text
+    - name: coupon_type
+      severity: WARNING
+      type: text
+    - name: next_coupon_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: pricer_price_ask_vd
+      severity: WARNING
+      type: number
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: processed_ts
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    - name: partition_val
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 14 строк значение одно: проверить на большем файле'
+    presence_only:
+    - batch_ref
+    - rep_part_num
+    - contract_size
+    - contract_expiry
+    - contract_exchange
+    - contract_name
+    - counterparty_short_name
+    - vtb_future_contract_ctd_isin
+    - vtb_future_contract_ctd_maturity_date
+    - vtb_future_contract_ctd_current_rate
+    - vtb_mdi_usage_dis
+    - vtb_mdi_usage_vol
+    - vtb_commodity_resetquotename
+    - vtb_sg_ctd_factor
+    - is_buy_sell
+    - quantity
+    - nominal
+    - vtb_underlying_quotename
+    draft: true
