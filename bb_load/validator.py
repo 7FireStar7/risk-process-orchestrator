@@ -1,18 +1,13 @@
 """Проверка содержимого сырой таблицы SQL-запросами по правилам validation_rule."""
 from psycopg import sql
 from .loader import raw_name
+from .stager import DATE_SPEC
 
 # Значения, которые считаются «пусто» (в cbonds пустое пишется как None)
 NULL_MARKERS = ("", "None")
 
 TYPE_RX = {"integer": r"^-?\d+$", "number": r"^-?\d+(\.\d+)?$"}
-DATE_RX = {
-    "YYYY-MM-DD": r"^\d{4}-\d{2}-\d{2}$",
-    "YYYY-MM-DD HH:MI:SS": r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$",
-    "DD.MM.YYYY": r"^\d{2}\.\d{2}\.\d{4}$",
-    "DD.MM.YYYY H:MI": r"^\d{2}\.\d{2}\.\d{4} \d{1,2}:\d{2}$",
-    "YYYYMMDD": r"^\d{8}$",
-}
+DATE_RX = {fmt: spec[1] for fmt, spec in DATE_SPEC.items()}   # те же форматы, что у раскладки
 
 
 def _empty(col: str):

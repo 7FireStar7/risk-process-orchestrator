@@ -16,6 +16,8 @@ TYPE_RX = {"integer": r"^-?\d+$", "number": r"^-?\d+(\.\d+)?$"}
 DATE_SPEC = {
     "YYYY-MM-DD":          ("date",      r"^\d{4}-\d{2}-\d{2}$",                    "cast_date"),
     "YYYY-MM-DD HH:MI:SS": ("timestamp", r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$",  "cast_ts"),
+    "YYYY-MM-DD HH:MI:SS.MS": ("timestamp", r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{1,6}$", "cast_ts"),
+    "YYYY-MM-DDTHH:MI:SS": ("timestamp", r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$",  "cast_ts"),
     "DD.MM.YYYY":          ("date",      r"^\d{2}\.\d{2}\.\d{4}$",                  "to_date:DD.MM.YYYY"),
     "DD.MM.YYYY H:MI":     ("timestamp", r"^\d{2}\.\d{2}\.\d{4} \d{1,2}:\d{2}$",    "to_ts:DD.MM.YYYY HH24:MI"),
     "YYYYMMDD":            ("date",      r"^\d{8}$",                                "to_date:YYYYMMDD"),

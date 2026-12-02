@@ -1,6 +1,10 @@
-"""Сервис bb_load (FastAPI): выполняет шаги обработки файла по запросу оркестратора.
+"""Сервис загрузки (FastAPI): выполняет шаги обработки файла по запросу оркестратора.
 
-Запуск:  uvicorn bb_load.api:app --port 8001
+Один и тот же код работает как несколько сервисов; имя сервиса задаёт переменная SERVICE_NAME
+(по умолчанию bb_load). От имени зависят реестр правил (rules/<имя>.yaml), схема в БД и журнал.
+
+Запуск bb_load:  uvicorn bb_load.api:app --port 8001
+Запуск bi_load:  uvicorn bi_load.api:app --port 8002
 Swagger: http://localhost:8001/docs
 
 Правила сервиса:
@@ -23,25 +27,27 @@ from fastapi import FastAPI, Header, HTTPException, Response
 from psycopg import sql
 from pydantic import BaseModel
 
-from .config import db_conninfo, load_env
+from .config import load_env
 from .loader import copy_rows, ensure_raw_table, raw_name
 from .reader import read_file
 from .registry import load_registry, load_rules, sync_rules
+from .schema import connect, ensure_schema
 from .stager import ensure_stg_table, stage_rows, stg_name
 from .validator import build_checks, run_checks, structural_issues
 
 load_env()
-REGISTRY_PATH = os.environ.get("BB_LOAD_REGISTRY", "rules/bb_load.yaml")
+SERVICE_NAME = os.environ.get("SERVICE_NAME", "bb_load")
+REGISTRY_PATH = os.environ.get("SERVICE_REGISTRY", f"rules/{SERVICE_NAME}.yaml")
 ALLOWED_DIRS = [Path("incoming"), Path("data")]
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [bb_load] %(message)s")
-log = logging.getLogger("bb_load")
+logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{SERVICE_NAME}] %(message)s")
+log = logging.getLogger(SERVICE_NAME)
 
 app = FastAPI(
-    title="bb_load: загрузка данных брокерского бизнеса",
+    title=f"{SERVICE_NAME}: загрузка данных",
     description="Сервис выполняет шаги обработки файла (read, load, validate, stage). "
                 "Вызывается оркестратором с заголовком X-Correlation-ID.",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 
@@ -151,7 +157,7 @@ STEP_FUNCTIONS = {"read": _step_read, "load": _step_load,
 # ------------------------------------------------------------------ эндпоинты
 @app.get("/health", summary="Проверка, что сервис работает")
 def health():
-    return {"status": "ok", "service": "bb_load"}
+    return {"status": "ok", "service": SERVICE_NAME}
 
 
 @app.get("/v1/tables", summary="Таблицы, описанные в реестре правил")
@@ -175,7 +181,8 @@ def run_step(step: Literal["read", "load", "validate", "stage"], body: StepReque
         return StepResult(step=step, status="ERROR", stop=True, message=f"файл не найден: {path.name}")
     started = time.perf_counter()
     try:
-        with psycopg.connect(db_conninfo()) as conn:
+        with connect(SERVICE_NAME) as conn:
+            ensure_schema(conn, SERVICE_NAME)
             sync_rules(conn, registry, body.table)
             rules = load_rules(conn, body.table)
             result = STEP_FUNCTIONS[step](conn, cid, body.table, registry["tables"][body.table], rules, path)
