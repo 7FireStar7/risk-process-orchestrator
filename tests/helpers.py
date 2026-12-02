@@ -8,9 +8,12 @@ from tools import make_demo_files as gen
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def registry():
-    with open(ROOT / "rules" / "bb_load.yaml", encoding="utf-8") as f:
+def registry(service="bb_load"):
+    with open(ROOT / "rules" / f"{service}.yaml", encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
+SERVICES = ("bb_load", "bi_load")
 
 
 def rules_of(entry):

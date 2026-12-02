@@ -24,6 +24,11 @@ def load_config(path=None) -> dict:
     return data
 
 
+def patterns_of(pattern) -> list:
+    """Шаблон имени файла может быть строкой или списком строк."""
+    return list(pattern) if isinstance(pattern, (list, tuple)) else [pattern]
+
+
 def service_url(svc: dict) -> str:
     return os.environ.get(svc.get("url_env") or "", "") or svc["default_url"]
 
@@ -43,7 +48,8 @@ def match_files(config: dict, names: list):
         low, matched = name.lower(), False
         for si, (sname, svc) in enumerate(services.items()):
             tables = list(svc["tables"].items())
-            hits = [(ti, t) for ti, (t, pat) in enumerate(tables) if fnmatch.fnmatch(low, pat.lower())]
+            hits = [(ti, t) for ti, (t, pat) in enumerate(tables)
+                    if any(fnmatch.fnmatch(low, x.lower()) for x in patterns_of(pat))]
             if not hits:
                 continue
             matched = True
@@ -69,7 +75,7 @@ def problem_text(config: dict, unmatched: list, ambiguous: list) -> list:
     lines = []
     if unmatched:
         lines.append("Не удалось определить таблицу по имени файла: " + ", ".join(unmatched))
-        patterns = [f"{pat} ({sname}.{t})" for sname, svc in config["services"].items()
+        patterns = [f"{', '.join(patterns_of(pat))} ({sname}.{t})" for sname, svc in config["services"].items()
                     for t, pat in svc["tables"].items()]
         lines.append("Ожидаются имена вида: " + "; ".join(patterns))
     lines += ambiguous

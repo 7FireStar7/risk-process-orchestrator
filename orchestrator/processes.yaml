@@ -26,3 +26,16 @@ services:
       olb_rtsparameters: "olb_rtsparameters_*.csv"
       olb_rtsposition: "olb_rtsposition_*.csv"
       olb_rtsclients: "olb_rtsclients_*.csv"
+
+  bi_load:
+    url_env: BI_LOAD_URL
+    default_url: http://127.0.0.1:8002
+    steps: [read, load, validate, stage]
+    tables:
+      # Остальные таблицы bi_load добавляются по мере получения файлов и описания данных.
+      cbonds_tradings_stocks: "cbonds_tradings_stocks_*.csv"
+      cbonds_trading_grounds: "cbonds_trading_grounds_*.csv"
+      rudata_ratingshistory: "rudata_ratingshistory_*.csv"
+      calypso_live_trades: ["calypso_live_trades.csv", "calypso_live_trades_*.csv"]
+      # в имени файла встречается как ...allcurvesquotes_, так и ...allcurvesquotes2_
+      calypso_marketdataexportreport_vtb_allcurvesquotes: "calypso_marketdataexportreport_vtb_allcurvesquotes*.csv"

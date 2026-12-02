@@ -1,7 +1,7 @@
 import unittest
 
 from orchestrator.routing import load_config, match_files, problem_text
-from tests.helpers import ROOT, registry
+from tests.helpers import ROOT, SERVICES, registry
 
 
 def cfg():
@@ -14,12 +14,14 @@ def cfg():
 
 
 class RoutingTests(unittest.TestCase):
-    def test_shipped_config_matches_registry(self):
+    def test_shipped_config_matches_registries(self):
         config = load_config(str(ROOT / "orchestrator" / "processes.yaml"))
-        reg = registry()["tables"]
-        for table in config["services"]["bb_load"]["tables"]:
-            self.assertIn(table, reg, table)
-        self.assertEqual(set(config["services"]["bb_load"]["tables"]), set(reg))
+        for svc in SERVICES:
+            reg = registry(svc)["tables"]
+            tables = config["services"][svc]["tables"]
+            for table in tables:
+                self.assertIn(table, reg, (svc, table))
+            self.assertEqual(set(tables), set(reg), svc)
 
     def test_real_file_names_are_recognised(self):
         config = load_config(str(ROOT / "orchestrator" / "processes.yaml"))
@@ -27,7 +29,9 @@ class RoutingTests(unittest.TestCase):
                  "olb_rtsposition__ok.csv", "OLB_RTSCLIENTS_202610211731 (1).csv".replace(" (1)", "_1_")]
         jobs, unmatched, ambiguous = match_files(config, names)
         self.assertEqual((unmatched, ambiguous), ([], []))
-        self.assertEqual(len(jobs), 4)
+        self.assertEqual(len(jobs), 5)           # cbonds идёт в оба сервиса: bb_load и bi_load
+        self.assertEqual(sorted(j["service"] for j in jobs if j["table"] == "cbonds_tradings_stocks"),
+                         ["bb_load", "bi_load"])
 
     def test_order_follows_config_not_upload_order(self):
         jobs, _, _ = match_files(cfg(), ["t_two_1.csv", "t_one_1.csv"])
@@ -60,3 +64,22 @@ class RoutingTests(unittest.TestCase):
     def test_matching_ignores_case(self):
         jobs, unmatched, _ = match_files(cfg(), ["T_TWO_1.CSV"])
         self.assertEqual((len(jobs), unmatched), (1, []))
+
+    def test_several_patterns_for_one_table(self):
+        c = {"services": {"s": {"default_url": "http://x", "steps": ["read"],
+                                "tables": {"t": ["t.csv", "t_*.csv"]}}}}
+        for name in ("t.csv", "t_20241130.csv"):
+            jobs, unmatched, _ = match_files(c, [name])
+            self.assertEqual((len(jobs), unmatched), (1, []), name)
+        self.assertEqual(match_files(c, ["other.csv"])[1], ["other.csv"])
+
+    def test_bi_load_file_names_are_recognised(self):
+        config = load_config(str(ROOT / "orchestrator" / "processes.yaml"))
+        names = ["calypso_live_trades.csv", "rudata_ratingshistory_202610271258.csv",
+                 "cbonds_trading_grounds_202610221707.csv",
+                 "calypso_marketdataexportreport_vtb_allcurvesquotes2_202610271235.csv",
+                 "calypso_marketdataexportreport_vtb_allcurvesquotes_202610271235.csv"]
+        for name in names:
+            jobs, unmatched, ambiguous = match_files(config, [name])
+            self.assertEqual((len(jobs), unmatched, ambiguous), (1, [], []), name)
+            self.assertEqual(jobs[0]["service"], "bi_load", name)

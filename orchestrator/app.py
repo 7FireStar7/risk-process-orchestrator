@@ -18,7 +18,7 @@ import dashboard as dash
 from bb_load.config import db_conninfo, load_env
 from .db import create_process
 from .pipeline import run_pipeline
-from .routing import load_config, match_files, problem_text, service_url
+from .routing import load_config, match_files, patterns_of, problem_text, service_url
 
 load_env()
 INCOMING = Path("incoming")
@@ -51,7 +51,7 @@ def _launch_form(config, status) -> str:
         f'<span class="badge {"ok" if ok else "err"}">{dash.esc(n)} {"доступен" if ok else "недоступен"}</span>'
         for n, ok in status.items())
     patterns = "".join(
-        f"<tr><td class='mono'>{dash.esc(pat)}</td><td>{dash.esc(sname)}</td><td>{dash.esc(t)}</td></tr>"
+        f"<tr><td class='mono'>{dash.esc(', '.join(patterns_of(pat)))}</td><td>{dash.esc(sname)}</td><td>{dash.esc(t)}</td></tr>"
         for sname, svc in config["services"].items() for t, pat in svc["tables"].items())
     return ('<div class="card"><h2>Запуск процесса &nbsp;' + badges + "</h2>"
             '<form method="post" action="/launch" enctype="multipart/form-data" '

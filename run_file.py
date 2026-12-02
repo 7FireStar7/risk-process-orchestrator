@@ -1,13 +1,14 @@
 """Проверка одного файла: python run_file.py <таблица> <путь к CSV>
 
 Пример: python run_file.py cbonds_tradings_stocks data/cbonds_tradings_stocks.csv
+Другой сервис: python run_file.py cbonds_tradings_stocks data/файл.csv --registry rules/bi_load.yaml
 """
 import argparse
 import sys
 import psycopg
 from psycopg.types.json import Jsonb
 
-from bb_load.config import db_conninfo
+from bb_load.schema import connect, ensure_schema
 from bb_load.registry import load_registry, sync_rules, load_rules
 from bb_load.reader import read_file
 from bb_load.loader import ensure_raw_table, copy_rows
@@ -117,17 +118,19 @@ def main():
     if a.table not in reg["tables"]:
         sys.exit(f"Таблицы {a.table} нет в реестре. Доступны: {', '.join(reg['tables'])}")
     entry = reg["tables"][a.table]
-    with psycopg.connect(db_conninfo()) as conn:
+    service = reg.get("service", "bb_load")          # сервис и его схема в БД берутся из реестра
+    with connect(service) as conn:
+        ensure_schema(conn, service)
         sync_rules(conn, reg, a.table)
         pid = conn.execute("INSERT INTO process_run (process_type, params) VALUES (%s, %s) "
                            "RETURNING process_id",
-                           ("FILE_CHECK", Jsonb({"table": a.table, "file": a.file}))).fetchone()[0]
+                           ("FILE_CHECK", Jsonb({"table": a.table, "file": a.file, "service": service}))).fetchone()[0]
         sids = {}
         for name, order in STEPS:
             sids[name] = conn.execute(
                 "INSERT INTO step_run (process_id, service, step_name, step_order, table_name) "
-                "VALUES (%s, 'bb_load', %s, %s, %s) RETURNING step_id",
-                (pid, name, order, a.table)).fetchone()[0]
+                "VALUES (%s, %s, %s, %s, %s) RETURNING step_id",
+                (pid, service, name, order, a.table)).fetchone()[0]
         conn.commit()
         process(conn, pid, sids, a.table, entry, a.file)
         report(conn, pid)
