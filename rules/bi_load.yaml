@@ -1,0 +1,634 @@
+service: bi_load
+registry_version: 1
+source_description: Описание данных bi_load (внутренние модели). Пока только cbonds_tradings_stocks
+status_note: 'Предварительный реестр. cbonds_tradings_stocks: правила взяты из bb_load. Остальные таблицы построены профилированием
+  маленьких выборок (draft: true): состав столбцов и серьёзность нужно подтвердить по описанию данных bi_load.'
+defaults:
+  severity_levels:
+  - OK
+  - WARNING
+  - ERROR
+  missing_column_severity: равна серьёзности столбца (ERROR-столбец отсутствует → ERROR)
+  empty_value_severity: равна серьёзности столбца
+  presence_only_missing_severity: WARNING
+  process_status: худший из статусов шагов
+  type_note: type и date_format выведены по небольшой выборке — сверить на полных файлах
+  sentinel_note: sentinel_values — заглушки, которые не считаются ошибкой; для дат сравнивается дата без времени
+tables:
+  cbonds_tradings_stocks:
+    source: cbonds
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      quirks:
+      - заголовок и значения могут быть в кавычках
+      - в значениях бывают переносы строк
+      - на копиях файла после пересохранения встречается «обёрнутый» формат — для него есть запасной разбор
+      expected_columns: 47
+      quoting: 'стандартный CSV: значения в кавычках, кавычки внутри удвоены, переносы строк внутри значений'
+      allow_wrapped_fallback: true
+    columns:
+    - name: id
+      severity: ERROR
+      meaning: Технический уникальный ID записи в базе.
+      type: integer
+      unique: true
+    - name: buying_quote
+      severity: WARNING
+      meaning: Цена покупки
+      type: number
+    - name: change_1_day
+      severity: WARNING
+      meaning: Нужны для аналитики
+      type: number
+    - name: change_30_day
+      severity: WARNING
+      meaning: Нужны для аналитики
+      type: number
+    - name: change_365_day
+      severity: WARNING
+      meaning: Нужны для аналитики
+      type: number
+    - name: currency_id
+      severity: ERROR
+      meaning: ID валюты
+      type: integer
+    - name: currency_name
+      severity: ERROR
+      meaning: Название валюты
+      type: text
+    - name: isin
+      severity: ERROR
+      meaning: Международный идентификатор бумаги (ISIN). Главный ключ для связи с позициями брокеров
+      type: text
+    - name: last_price
+      severity: ERROR
+      meaning: Цена последней сделки
+      type: number
+    - name: max_price
+      severity: WARNING
+      meaning: Максимальная цена за торговую сессию.
+      type: number
+    - name: min_price
+      severity: WARNING
+      meaning: Минимальная цена за торговую сессию.
+      type: number
+    - name: open_price
+      severity: WARNING
+      meaning: Цена на открытии торгов.
+      type: number
+    - name: overturn
+      severity: WARNING
+      meaning: Оборот торгов (в штуках).
+      type: number
+      note: 'Оборот: дробное число (тип исправлен с integer после проверки на полном файле)'
+    - name: place_id
+      severity: WARNING
+      meaning: ID биржи (площадки)
+      type: integer
+    - name: selling_quote
+      severity: WARNING
+      meaning: Цена продажи
+      type: number
+    - name: trading_date
+      severity: ERROR
+      meaning: Дата, на которую актуальна цена
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: operdate
+      severity: WARNING
+      meaning: Операционная дата
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    presence_only:
+    - agreement_number
+    - avar_price
+    - begin_circulation_micex
+    - currency_name_rus
+    - emission_full_name_eng
+    - emission_full_name_rus
+    - emission_id
+    - emission_name_eng
+    - emission_name_rus
+    - emitent_full_name_eng
+    - emitent_full_name_rus
+    - emitent_id
+    - emitent_name_eng
+    - emitent_name_rus
+    - end_circulation_micex
+    - kod_micex
+    - kot_micex
+    - micex
+    - micex_marketprice3
+    - place_full_name_eng
+    - place_full_name_rus
+    - place_name_eng
+    - place_name_rus
+    - trading_time
+    - update_time
+    - row_hash
+    - stock_full_id
+    - updated_at
+    - created_at
+    unclassified:
+    - overturn_rur
+    unclassified_note: Не описаны и не помечены «только наличие» — решить; до решения проверяются как «только наличие»
+    conflicts:
+    - operdate
+    conflicts_note: Столбец описан (ERROR/WARNING) и одновременно попадает в диапазон «только наличие»; применяется описание
+  cbonds_trading_grounds:
+    source: cbonds
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 21
+      allow_wrapped_fallback: true
+    columns:
+    - name: country
+      severity: WARNING
+      type: integer
+    - name: country_name_eng
+      severity: WARNING
+      type: text
+    - name: country_name_rus
+      severity: WARNING
+      type: text
+    - name: currency
+      severity: WARNING
+      type: integer
+    - name: full_name_eng
+      severity: WARNING
+      type: text
+    - name: full_name_rus
+      severity: WARNING
+      type: text
+    - name: id
+      severity: WARNING
+      type: integer
+    - name: info_eng
+      severity: WARNING
+      type: text
+    - name: info_rus
+      severity: WARNING
+      type: text
+    - name: name_eng
+      severity: WARNING
+      type: text
+    - name: name_rus
+      severity: WARNING
+      type: text
+    - name: operating_mic
+      severity: WARNING
+      type: text
+    - name: region
+      severity: WARNING
+      type: integer
+    - name: subregion
+      severity: WARNING
+      type: integer
+    - name: web_site_url
+      severity: WARNING
+      type: text
+    - name: row_hash
+      severity: WARNING
+      type: text
+    - name: operdate
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+    - name: acronym
+      severity: WARNING
+      type: text
+    - name: trading_grounds_kinds_id
+      severity: WARNING
+      type: integer
+    - name: mic
+      severity: WARNING
+      type: text
+    - name: trading_sessions_kinds_id
+      severity: WARNING
+      type: integer
+    presence_only: []
+    draft: true
+  rudata_ratingshistory:
+    source: rudata
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 41
+      allow_wrapped_fallback: false
+    columns:
+    - name: advanced
+      severity: WARNING
+      type: text
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: change
+      severity: WARNING
+      type: text
+    - name: counter
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: country
+      severity: WARNING
+      type: text
+    - name: dt
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DDTHH:MI:SS
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: fininstid
+      severity: WARNING
+      type: integer
+    - name: fintoolid
+      severity: WARNING
+      type: integer
+    - name: forecast
+      severity: WARNING
+      type: text
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: full_name_org
+      severity: WARNING
+      type: text
+    - name: inn
+      severity: WARNING
+      type: integer
+    - name: is_accred_br
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: is_archive
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: is_credit_rating
+      severity: WARNING
+      type: integer
+    - name: is_sf
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: isin
+      severity: WARNING
+      type: text
+    - name: isregion
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: last
+      severity: WARNING
+      type: text
+    - name: last_dt
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DDTHH:MI:SS
+    - name: lei
+      severity: WARNING
+      type: text
+    - name: load_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: name_ra
+      severity: WARNING
+      type: text
+    - name: prev
+      severity: WARNING
+      type: text
+    - name: prev_dt
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DDTHH:MI:SS
+    - name: rating_agency
+      severity: WARNING
+      type: text
+    - name: rating_code
+      severity: WARNING
+      type: text
+    - name: rating_full_name_rus
+      severity: WARNING
+      type: text
+    - name: rating_id
+      severity: WARNING
+      type: integer
+    - name: rating_object_type
+      severity: WARNING
+      type: text
+    - name: rating_official_name
+      severity: WARNING
+      type: text
+    - name: rating_term
+      severity: WARNING
+      type: text
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: rn
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: role
+      severity: WARNING
+      type: text
+      note: 'в выборке из 36 строк значение одно: проверить на большем файле'
+    - name: scale_cur
+      severity: WARNING
+      type: text
+    - name: scale_type
+      severity: WARNING
+      type: text
+    - name: sector
+      severity: WARNING
+      type: text
+    - name: short_name_issue
+      severity: WARNING
+      type: text
+    - name: short_name_org
+      severity: WARNING
+      type: text
+    presence_only:
+    - press_release
+    - reg_code
+    - region
+    - sector_by_rating
+    draft: true
+  calypso_live_trades:
+    source: calypso
+    file_format:
+      delimiter: ;
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 109
+      allow_wrapped_fallback: false
+    columns:
+    - name: value_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS.MS
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: trade_id
+      severity: ERROR
+      type: integer
+      unique: true
+    - name: external_reference
+      severity: WARNING
+      type: text
+    - name: processing_org_short_name
+      severity: WARNING
+      type: text
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: counterparty_short_name
+      severity: WARNING
+      type: text
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: counterparty_attribute_inn
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: counterparty_attribute_siebel_code
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: counterparty_attribute_ogress_code
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: product_type
+      severity: WARNING
+      type: text
+    - name: product_subtype
+      severity: WARNING
+      type: text
+    - name: product_description
+      severity: WARNING
+      type: text
+    - name: trade_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS.MS
+    - name: buy_sell
+      severity: WARNING
+      type: text
+    - name: book
+      severity: WARNING
+      type: text
+    - name: mirror_book
+      severity: WARNING
+      type: text
+    - name: tradestatus
+      severity: WARNING
+      type: text
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: maturity_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS.MS
+    - name: current_notional
+      severity: WARNING
+      type: number
+    - name: trade_currency
+      severity: WARNING
+      type: text
+    - name: trade_settle_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS.MS
+    - name: trader
+      severity: WARNING
+      type: text
+    - name: settle_cur
+      severity: WARNING
+      type: text
+    - name: vtb_mdi_usage_dis
+      severity: WARNING
+      type: text
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: pricer_npv_rub_cbr_amt
+      severity: WARNING
+      type: number
+    - name: processing_org_full_name
+      severity: WARNING
+      type: text
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: vtb_cb_assets
+      severity: WARNING
+      type: number
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: vtb_cb_liabilities
+      severity: WARNING
+      type: number
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: DD.MM.YYYY
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: processed_ts
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS.MS
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    - name: partition_val
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+    presence_only:
+    - batch_ref
+    - rep_part_num
+    - csa_id
+    - product_extendedtype
+    - option_put_call
+    - vtb_cashflow_next_reset_date
+    - prim_cur
+    - prim_amt
+    - sec_cur
+    - sec_amt
+    - strike_currency
+    - pay_leg_principal
+    - pay_leg_principal_ccy
+    - pay_leg_type
+    - pay_leg_fixed_rate
+    - pay_leg_floating_rate
+    - underlying_pay_leg_principal
+    - underlying_pay_leg_principal_ccy
+    - underlying_pay_leg_type
+    - underlying_pay_leg_fixed_rate
+    - underlying_pay_leg_floating_rate
+    - vtb_swap_payleg_next_reset_date
+    - rcv_leg_principal
+    - rcv_leg_principal_ccy
+    - rcv_leg_type
+    - rcv_leg_fixed_rate
+    - rcv_leg_floating_rate
+    - underlying_rcv_leg_principal
+    - underlying_rcv_leg_principal_ccy
+    - underlying_rcv_leg_type
+    - underlying_rcv_leg_fixed_rate
+    - underlying_rcv_leg_floating_rate
+    - vtb_swap_recleg_next_reset_date
+    - vtb_commodityswap2_reset_name
+    - underlying_product_code_isin
+    - traded_spread
+    - vtb_creditdefaultswap_frequency
+    - rate_index_1
+    - strike
+    - currency_pair
+    - underlying_security
+    - issuer_attr_inn
+    - issuer_attr_siebel_code
+    - issuer_attr_ogress_code
+    - issuer
+    - vtb_pay_leg_amortisation
+    - vtb_rec_leg_amortisation
+    - vtb_cashflow_fixing_end_date
+    - reset_date
+    - vtb_mdi_usage_for
+    - vtb_mdi_usage_prob
+    - vtb_mdi_usage_vol
+    - pay_leg_rate_index_spread_part
+    - pay_leg_start_date_dttm
+    - pay_leg_maturity_date_dttm
+    - rcv_leg_rate_index_spread_part
+    - rcv_leg_start_date_dttm
+    - rcv_leg_maturity_date_dttm
+    - pricer_npv_rub_cbr_currency_nm
+    - pricer_cur_notional_pay_amt
+    - pricer_cur_notional_pay_currency_nm
+    - pricer_cur_notional_rec_amt
+    - pricer_cur_notional_rec_currency_nm
+    - pricer_npv_fx_base_amt
+    - pricer_npv_fx_base_currency_nm
+    - pricer_npv_fx_quote_amt
+    - pricer_npv_fx_quote_currency_nm
+    - fx_prim_amount
+    - fx_sec_amount
+    - fx_spot_rate
+    - fx_near_allin_rate
+    - fx_far_allin_rate
+    - fx_near_date
+    - fx_far_date
+    - is_buy_sell
+    - vtb_mdiusage_fx_vol
+    - vtb_mdiusage_c_vol
+    - vtb_mdiusage_p_vol
+    - pricer_underlying_spot
+    draft: true
+  calypso_marketdataexportreport_vtb_allcurvesquotes:
+    source: calypso
+    file_format:
+      delimiter: $
+      encoding: utf-8
+      header: true
+      skip_empty_lines: true
+      expected_columns: 19
+      allow_wrapped_fallback: true
+    columns:
+    - name: batch_ref
+      severity: WARNING
+      type: text
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: rep_part_num
+      severity: WARNING
+      type: integer
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: value_date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: itemtype
+      severity: WARNING
+      type: text
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: source
+      severity: WARNING
+      type: text
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: name
+      severity: WARNING
+      type: text
+    - name: quotetype
+      severity: WARNING
+      type: text
+    - name: date
+      severity: WARNING
+      type: date
+      date_format: YYYY-MM-DD HH:MI:SS
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    - name: ask
+      severity: WARNING
+      type: number
+    - name: bid
+      severity: WARNING
+      type: number
+    - name: mid
+      severity: WARNING
+      type: number
+    - name: close
+      severity: WARNING
+      type: number
+    - name: low
+      severity: WARNING
+      type: number
+    - name: high
+      severity: WARNING
+      type: number
+    - name: last
+      severity: WARNING
+      type: number
+    - name: oper_date
+      severity: WARNING
+      type: date
+      date_format: YYYYMMDD
+      note: 'в выборке из 16 строк значение одно: проверить на большем файле'
+    presence_only:
+    - isin
+    - bb_unique
+    - reuters
+    draft: true
