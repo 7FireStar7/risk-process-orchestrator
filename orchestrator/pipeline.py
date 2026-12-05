@@ -1,4 +1,7 @@
 """Оркестрация: вызывает шаги сервисов по порядку и записывает результат каждого шага."""
+from contextlib import nullcontext
+from functools import partial
+
 import httpx
 
 from bb_load.config import load_env
@@ -8,11 +11,12 @@ from .routing import service_url
 load_env()
 
 
-def call_service(url, step, pid, table, file_path):
+def call_service(url, step, pid, table, file_path, *, client=None):
     """Один HTTP-вызов шага. Сквозной process_id передаётся в заголовке X-Correlation-ID."""
-    r = httpx.post(f"{url}/v1/steps/{step}",
-                   json={"table": table, "file_path": file_path},
-                   headers={"X-Correlation-ID": pid}, timeout=60)
+    post = client.post if client is not None else httpx.post
+    r = post(f"{url}/v1/steps/{step}",
+             json={"table": table, "file_path": file_path},
+             headers={"X-Correlation-ID": pid}, timeout=60)
     try:
         data = r.json()
     except ValueError:
@@ -52,12 +56,13 @@ def run_job(conn, pid, job, url, call=call_service) -> bool:
     return clean
 
 
-def run_pipeline(conn, pid, jobs, config, call=call_service):
+def run_pipeline(conn, pid, jobs, config, call=None):
     """Выполняет все задания процесса по порядку из конфигурации.
     on_job_error: continue - ошибка одного задания не мешает остальным, stop - остановка."""
     stop_on_error = config.get("on_job_error", "continue") == "stop"
-    for job in jobs:
-        url = service_url(config["services"][job["service"]])
-        ok = run_job(conn, pid, job, url, call)
-        if not ok and stop_on_error:
-            return
+    with httpx.Client() if call is None else nullcontext() as client:
+        invoke = partial(call_service, client=client) if call is None else call
+        for job in jobs:
+            url = service_url(config["services"][job["service"]])
+            if not run_job(conn, pid, job, url, invoke) and stop_on_error:
+                return
