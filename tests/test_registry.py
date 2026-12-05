@@ -1,15 +1,43 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import MagicMock
 
-from bb_load.registry import load_registry
+from bb_load.registry import load_registry, sync_and_load_rules
 from bb_load.stager import DATE_SPEC
 from tests.helpers import ROOT, SERVICES, registry
 
 TYPES = {"integer", "number", "date", "text", None}
+REGISTRY = {"tables": {"contracts": {"columns": [{
+    "name": "days", "type": "integer", "severity": "WARNING",
+    "sentinel_values": [-20033], "note": "Срок",
+}]}}}
+STORED_RULE = ("days", "WARNING", "VALUE", "integer", None, False, None, ["-20033"], "Срок")
 
 
 class RegistryTests(unittest.TestCase):
+    def test_matching_rules_are_loaded_with_one_query(self):
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = [STORED_RULE]
+
+        rules = sync_and_load_rules(conn, REGISTRY, "contracts")
+
+        self.assertEqual(rules[0]["sentinel_values"], ["-20033"])
+        conn.execute.assert_called_once()
+        conn.transaction.assert_not_called()
+
+    def test_concurrent_refresh_is_rechecked_before_writing(self):
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.side_effect = [[], [STORED_RULE]]
+
+        rules = sync_and_load_rules(conn, REGISTRY, "contracts")
+
+        self.assertEqual(rules[0]["column"], "days")
+        cursor = conn.cursor.return_value.__enter__.return_value
+        self.assertIn("pg_advisory_xact_lock", cursor.execute.call_args.args[0])
+        cursor.execute.assert_called_once()
+        cursor.executemany.assert_not_called()
+
     def test_every_column_is_valid(self):
         for svc in SERVICES:
             for table, e in registry(svc)["tables"].items():
