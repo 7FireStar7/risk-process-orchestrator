@@ -94,4 +94,12 @@ flowchart LR
 .venv\Scripts\python.exe -m tools.scheduled_run demo_data\cbonds_tradings_stocks__ok.csv demo_data\olb_rtsclients__ok.csv
 ```
 
-Для ночного запуска задайте в Планировщике заданий Windows ежедневный триггер, например в 02:00. В «Программа» укажите абсолютный путь к `.venv\Scripts\python.exe`, в аргументах — `-m tools.scheduled_run` и пути нужных CSV, в рабочей папке — корень репозитория. На macOS можно использовать ту же команду с абсолютным путём к `.venv/bin/python` в системном планировщике. К моменту запуска должны работать оркестратор, оба сервиса и PostgreSQL.
+Для ночного запуска задайте в Планировщике заданий Windows ежедневный триггер, например в 02:00. В «Программа» укажите абсолютный путь к `.venv\Scripts\python.exe`, в аргументах — `-m tools.scheduled_run` и пути нужных CSV, в рабочей папке — корень репозитория.
+
+На macOS пример строки для ежедневного запуска в 02:00 через `crontab -e`:
+
+```cron
+0 2 * * * cd "/путь/к/репозиторию" && .venv/bin/python -m tools.scheduled_run data/cbonds_tradings_stocks_nightly.csv
+```
+
+К моменту запуска должны работать оркестратор, оба сервиса и PostgreSQL.
