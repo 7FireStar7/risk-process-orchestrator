@@ -40,9 +40,15 @@ def finish_step(conn, sid, status, message=None, read=None, loaded=None, rejecte
 
 
 def write_issues(conn, pid, sid, table, issues):
-    for i in issues:
-        conn.execute(
+    if not issues:
+        return
+    with conn.cursor() as cursor:
+        cursor.executemany(
             "INSERT INTO validation_issue (process_id, step_id, table_name, column_name, severity, "
             "issue_type, rows_bad, rows_total) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (pid, sid, table, i.get("column"), i["severity"], i["issue_type"],
-             i.get("rows_bad"), i.get("rows_total")))
+            [
+                (pid, sid, table, issue.get("column"), issue["severity"], issue["issue_type"],
+                 issue.get("rows_bad"), issue.get("rows_total"))
+                for issue in issues
+            ],
+        )
