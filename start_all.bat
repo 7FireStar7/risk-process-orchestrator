@@ -9,6 +9,6 @@ start "orchestrator :8000" cmd /k ".venv\Scripts\activate && uvicorn orchestrato
 echo Waiting for servers to start...
 timeout /t 6 /nobreak >nul
 start http://localhost:8000
-start http://localhost:8000/docs
-start http://localhost:8001/docs
-start http://localhost:8002/docs
+//start http://localhost:8000/docs
+//start http://localhost:8001/docs
+//start http://localhost:8002/docs
