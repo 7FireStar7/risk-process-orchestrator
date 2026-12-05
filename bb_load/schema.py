@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS validation_rule (
     is_unique      boolean     NOT NULL DEFAULT false,
     note           text,
     required_when  jsonb,
+    sentinel_values jsonb,
     PRIMARY KEY (table_name, column_name)
 )
 """

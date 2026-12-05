@@ -258,7 +258,8 @@ tables:
       type: text
     - name: inn
       severity: WARNING
-      type: integer
+      type: text
+      note: Код хранится как текст, чтобы не терять ведущие нули
     - name: is_accred_br
       severity: WARNING
       type: integer
@@ -389,16 +390,16 @@ tables:
       note: 'в выборке из 8 строк значение одно: проверить на большем файле'
     - name: counterparty_attribute_inn
       severity: WARNING
-      type: integer
-      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+      type: text
+      note: 'Код хранится как текст, чтобы не терять ведущие нули. В выборке из 8 строк значение одно: проверить на большем файле'
     - name: counterparty_attribute_siebel_code
       severity: WARNING
-      type: integer
-      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+      type: text
+      note: 'Код хранится как текст, чтобы не терять ведущие нули. В выборке из 8 строк значение одно: проверить на большем файле'
     - name: counterparty_attribute_ogress_code
       severity: WARNING
-      type: integer
-      note: 'в выборке из 8 строк значение одно: проверить на большем файле'
+      type: text
+      note: 'Код хранится как текст, чтобы не терять ведущие нули. В выборке из 8 строк значение одно: проверить на большем файле'
     - name: product_type
       severity: WARNING
       type: text

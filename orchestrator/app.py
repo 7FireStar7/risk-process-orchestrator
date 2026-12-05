@@ -8,10 +8,11 @@ import re
 import shutil
 import uuid
 from pathlib import Path
+from typing import Literal
 
 import httpx
 import psycopg
-from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 import dashboard as dash
@@ -64,7 +65,7 @@ def _launch_form(config, status) -> str:
             "</table></details></div>")
 
 
-def _start(files, background: BackgroundTasks) -> str:
+def _start(files, background: BackgroundTasks, trigger_source: str = "MANUAL") -> str:
     """Определяет таблицы по именам файлов, создаёт процесс, сохраняет файлы, запускает обработку."""
     config = load_config()
     uploads = {}
@@ -77,7 +78,7 @@ def _start(files, background: BackgroundTasks) -> str:
     if unmatched or ambiguous or not jobs:
         raise ValueError("\n".join(problem_text(config, unmatched, ambiguous)) or "Файлы не выбраны")
     with psycopg.connect(db_conninfo()) as conn:
-        pid = create_process(conn, jobs)
+        pid = create_process(conn, jobs, trigger_source=trigger_source)
     INCOMING.mkdir(exist_ok=True)
     saved = {}
     for job in jobs:
@@ -172,9 +173,13 @@ def api_config():
 
 @app.post("/api/processes", status_code=202,
           summary="Запустить процесс: один или несколько CSV-файлов, таблица определяется по имени файла")
-def api_start(background: BackgroundTasks, files: list[UploadFile] = File(...)):
+def api_start(
+    background: BackgroundTasks,
+    files: list[UploadFile] = File(...),
+    trigger_source: Literal["MANUAL", "SCHEDULE"] = Form("MANUAL"),
+):
     try:
-        pid = _start(files, background)
+        pid = _start(files, background, trigger_source)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"process_id": pid, "status_url": f"/api/processes/{pid}", "page": f"/run/{pid}"}
@@ -202,6 +207,6 @@ def api_process(process_id: str):
         "steps": [{"order": s[0], "service": s[1], "table": s[9], "step": s[2], "status": s[3],
                    "duration_ms": s[4], "rows_read": s[5], "rows_loaded": s[6],
                    "rows_rejected": s[7], "message": s[8]} for s in steps],
-        "issues": [{"severity": i[0], "table": i[6], "step": i[1], "column": i[2], "issue_type": i[3],
+        "issues": [{"severity": i[0], "service": i[7], "table": i[6], "step": i[1], "column": i[2], "issue_type": i[3],
                     "rows_bad": i[4], "rows_total": i[5]} for i in issues],
     }

@@ -30,10 +30,10 @@ from pydantic import BaseModel
 from .config import load_env
 from .loader import copy_rows, ensure_raw_table, raw_name
 from .reader import read_file
-from .registry import load_registry, load_rules, sync_rules
+from .registry import load_registry, sync_and_load_rules
 from .schema import connect, ensure_schema
 from .stager import ensure_stg_table, stage_rows, stg_name
-from .validator import build_checks, run_checks, structural_issues
+from .validator import build_checks, run_checks, structural_issues, validation_message
 
 load_env()
 SERVICE_NAME = os.environ.get("SERVICE_NAME", "bb_load")
@@ -134,7 +134,8 @@ def _step_validate(conn, cid, table, entry, rules, path) -> StepResult:
         raise HTTPException(409, "Нет данных этого процесса в raw: сначала выполните шаг load")
     found = run_checks(conn, cid, build_checks(table, rules, res.header))
     return StepResult(step="validate", status=_worst(found), issues=_issues(found),
-                      message=f"найдено проблем: {len(found)}", rows_read=len(res.rows))
+                      message=validation_message(conn, cid, table, rules, res.header, found),
+                      rows_read=len(res.rows))
 
 
 def _step_stage(conn, cid, table, entry, rules, path) -> StepResult:
@@ -183,8 +184,7 @@ def run_step(step: Literal["read", "load", "validate", "stage"], body: StepReque
     try:
         with connect(SERVICE_NAME) as conn:
             ensure_schema(conn, SERVICE_NAME)
-            sync_rules(conn, registry, body.table)
-            rules = load_rules(conn, body.table)
+            rules = sync_and_load_rules(conn, registry, body.table)
             result = STEP_FUNCTIONS[step](conn, cid, body.table, registry["tables"][body.table], rules, path)
             conn.commit()
     except HTTPException:

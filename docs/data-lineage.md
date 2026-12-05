@@ -14,28 +14,35 @@
 
 ```mermaid
 flowchart LR
-    U["CSV-файл, загруженный на дашборде"] --> I["incoming/process_id__имя.csv"]
-    O["Оркестратор создаёт process_id"] -- "X-Correlation-ID" --> S["bb_load: read, load, validate, stage"]
-    I --> S
-    S --> RAW[("raw_*: process_id, row_num, все столбцы файла как текст")]
-    RAW --> STG[("stg_*: process_id, row_num, нужные столбцы с типами")]
-    O --> PR[("process_run")]
-    PR --> SR[("step_run: статус и время каждого шага")]
-    SR --> VI[("validation_issue: найденные проблемы")]
+    U["CSV с дашборда или из API"] --> O["Оркестратор создаёт process_id"]
+    O --> I["incoming/process_id__имя.csv"]
+    O -- "X-Correlation-ID" --> BB["bb_load"]
+    O -- "X-Correlation-ID" --> BI["bi_load"]
+    I --> BB
+    I --> BI
+    BB --> RBB[("bb_load.raw_*")] --> SBB[("bb_load.stg_*")]
+    BI --> RBI[("bi_load.raw_*")] --> SBI[("bi_load.stg_*")]
+    O --> PR[("public.process_run")]
+    PR --> SR[("public.step_run")]
+    SR --> VI[("public.validation_issue")]
 ```
+
+На схеме показан файл, который нужен обоим сервисам. Для остальных файлов оркестратор выбирает сервис по маршруту в `processes.yaml`.
 
 ## Ключи связывания
 
 | Ключ | Где живёт | Как создаётся |
 |---|---|---|
 | `process_id` (uuid) | `process_run`, `step_run`, `validation_issue`, `raw_*`, `stg_*`, имя файла в `incoming/`, журнал сервиса | оркестратор создаёт при запуске (`gen_random_uuid()` в PostgreSQL) и передаёт сервису в заголовке |
-| `row_num` | `raw_*`, `stg_*` | номер записи данных в файле (первая запись после заголовка равна 1). Связывает строку чистой таблицы с исходной |
+| `row_num` | `raw_*`, `stg_*` | порядковый номер принятой CSV-записи после разбора. Пустые и отброшенные записи пропускаются. Связывает строки `stg_*` с `raw_*` внутри задания |
 | `step_id` | `step_run`, `validation_issue` | связывает проблему с шагом, на котором она найдена |
 | `table_name` | `step_run`, `validation_issue` | какой таблице принадлежит шаг или проблема; один `process_id` может охватывать несколько таблиц |
 
 ## Что переносится из файла в чистую таблицу
 
-В `raw_*` попадают **все** столбцы файла, значения не меняются. В `stg_*` попадают только столбцы, описанные в реестре (`rules/bb_load.yaml`); остальные проверяются лишь на наличие.
+Исходный загруженный CSV хранится в `incoming/`. В `raw_*` попадают все столбцы записей, принятых при разборе CSV, со значениями в виде текста. Запасной разбор может снять внешнюю обёртку и одиночные кавычки. В `stg_*` попадают столбцы с правилами проверки значений из реестра соответствующего сервиса. Столбцы с проверкой присутствия остаются в `raw_*`.
+
+Ниже приведено покрытие реестра `bb_load`. Реестр `bi_load` описывает 13 таблиц, у 12 из них правила помечены как черновые.
 
 | Таблица | Источник | Разделитель | Столбцов в файле | В `stg_*` | Только наличие | Ключ |
 |---|---|---|---|---|---|---|
@@ -68,8 +75,11 @@ SELECT * FROM v_step_timeline WHERE process_id = '...' ORDER BY step_order;
 
 Найденные проблемы:
 ```sql
-SELECT step_id, column_name, severity, issue_type, rows_bad, rows_total
-FROM validation_issue WHERE process_id = '...';
+SELECT s.service, i.table_name, s.step_name,
+       i.column_name, i.severity, i.issue_type, i.rows_bad, i.rows_total
+FROM public.validation_issue i
+LEFT JOIN public.step_run s ON s.step_id = i.step_id
+WHERE i.process_id = '...';
 ```
 
 Какие файлы и таблицы входят в процесс:
@@ -79,17 +89,17 @@ FROM process_run, jsonb_array_elements(params->'jobs') AS j
 WHERE process_id = '...';
 ```
 
-Шаги и проблемы по таблицам одного процесса:
+Счётчики и статус по сервису, таблице и шагу:
 ```sql
-SELECT table_name, step_name, status, duration_ms, rows_loaded, rows_rejected
+SELECT service, table_name, step_name, status, duration_ms, rows_loaded, rows_rejected
 FROM v_step_timeline WHERE process_id = '...' ORDER BY step_order;
 ```
 
 Строка чистой таблицы и её исходная запись:
 ```sql
 SELECT s.row_num, s.isin AS isin_stg, r.isin AS isin_raw
-FROM stg_cbonds_tradings_stocks s
-JOIN raw_cbonds_tradings_stocks r USING (process_id, row_num)
+FROM bb_load.stg_cbonds_tradings_stocks s
+JOIN bb_load.raw_cbonds_tradings_stocks r USING (process_id, row_num)
 WHERE s.process_id = '...'
 ORDER BY s.row_num LIMIT 10;
 ```
@@ -97,8 +107,8 @@ ORDER BY s.row_num LIMIT 10;
 Строки, которые не попали в чистую таблицу:
 ```sql
 SELECT r.row_num, r.id, r.isin
-FROM raw_cbonds_tradings_stocks r
-LEFT JOIN stg_cbonds_tradings_stocks s USING (process_id, row_num)
+FROM bb_load.raw_cbonds_tradings_stocks r
+LEFT JOIN bb_load.stg_cbonds_tradings_stocks s USING (process_id, row_num)
 WHERE r.process_id = '...' AND s.row_num IS NULL;
 ```
 
@@ -114,7 +124,15 @@ WHERE r.process_id = '...' AND s.row_num IS NULL;
 
 ## Общий источник в двух сервисах
 
-Таблица `cbonds_tradings_stocks` нужна и `bb_load`, и `bi_load`. Решение: каждый сервис загружает **свою копию** в собственную схему под тем же `process_id` процесса, общих таблиц между сервисами нет. Это уже работает для `bb_load` и `bi_load`. Так сервисы остаются независимыми, а lineage каждой копии прослеживается отдельно. Для `bi_load` решение будет применено при его подключении.
+Таблица `cbonds_tradings_stocks` нужна и `bb_load`, и `bi_load`. Каждый сервис загружает свою копию в собственную схему под тем же `process_id`. Путь каждой копии можно проследить в её схеме.
+
+## Сверка по process_id
+
+`python -m tools.reconcile PROCESS_ID --sample-size 5` из корня проекта сверяет каждый CSV процесса с `raw_*` и `stg_*`. Отчёт показывает количество строк после разбора, отброшенных строк, значения `NULL` по столбцам `stg` и число расхождений в выборках CSV ↔ raw и raw ↔ stg. В отчёт попадают счётчики, а исходные значения остаются в файлах и БД.
+
+Сверке нужен сохранённый CSV и актуальный для запуска реестр правил. При отсутствии файла или незавершённом шаге команда показывает неполную сверку. При расхождениях или неполной сверке она завершится с ненулевым кодом.
+
+Коды контрагентов в `calypso_live_trades` и `inn` в `rudata_ratingshistory` хранятся как текст. Миграция `007` восстанавливает ведущие нули в уже загруженных строках по паре `process_id` и `row_num`, если исходная строка сохранилась в `raw`. При её отсутствии сохраняется доступное числовое значение в текстовом виде.
 
 ## Ограничения
 
