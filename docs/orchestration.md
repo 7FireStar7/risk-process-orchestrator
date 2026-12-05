@@ -23,9 +23,10 @@ flowchart LR
     M --> P["process_run: один process_id"]
     P --> J1["Задание: bb_load, таблица 1"]
     P --> J2["Задание: bb_load, таблица 2"]
-    P --> J3["Задание: bi_load, таблица 1 (позже)"]
+    P --> J3["Задание: bi_load, таблица 1"]
     J1 --> S1["read, load, validate, stage"]
     J2 --> S2["read, load, validate, stage"]
+    J3 --> S3["read, load, validate, stage"]
 ```
 
 ## Файл processes.yaml
@@ -79,8 +80,18 @@ flowchart LR
 
 | Запрос | Что делает |
 |---|---|
-| `POST /api/processes` | запускает процесс из одного или нескольких файлов |
+| `POST /api/processes` | запускает процесс из одного или нескольких файлов. Необязательное поле формы `trigger_source` принимает `MANUAL` или `SCHEDULE` |
 | `GET /api/processes` | список запусков |
 | `GET /api/processes/{process_id}` | вся цепочка шагов запуска, сгруппированная по таблицам, с проблемами |
 | `GET /api/config` | настроенные сервисы, шаги и шаблоны имён файлов |
 | `GET /health` | состояние оркестратора и доступность сервисов |
+
+## Запуск по расписанию
+
+Команда отправляет выбранные CSV в `POST /api/processes`. Оркестратор сохраняет в `process_run.trigger_source` значение `SCHEDULE`, создаёт общий `process_id` и выполняет те же шаги, что и при запуске с дашборда.
+
+```powershell
+.venv\Scripts\python.exe -m tools.scheduled_run demo_data\cbonds_tradings_stocks__ok.csv demo_data\olb_rtsclients__ok.csv
+```
+
+Для ночного запуска задайте в Планировщике заданий Windows ежедневный триггер, например в 02:00. В «Программа» укажите абсолютный путь к `.venv\Scripts\python.exe`, в аргументах — `-m tools.scheduled_run` и пути нужных CSV, в рабочей папке — корень репозитория. На macOS можно использовать ту же команду с абсолютным путём к `.venv/bin/python` в системном планировщике. К моменту запуска должны работать оркестратор, оба сервиса и PostgreSQL.
