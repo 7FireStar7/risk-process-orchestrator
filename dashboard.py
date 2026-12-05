@@ -74,15 +74,17 @@ def fetch_run(conn, pid):
         "rows_rejected, message, table_name FROM v_step_timeline WHERE process_id = %s "
         "ORDER BY step_order", (pid,)).fetchall()
     issues = conn.execute(
-        "SELECT i.severity, s.step_name, i.column_name, i.issue_type, i.rows_bad, i.rows_total, i.table_name "
+        "SELECT i.severity, s.step_name, i.column_name, i.issue_type, i.rows_bad, i.rows_total, "
+        "i.table_name, s.service "
         "FROM validation_issue i LEFT JOIN step_run s ON s.step_id = i.step_id "
-        "WHERE i.process_id = %s ORDER BY i.table_name, i.severity, i.column_name", (pid,)).fetchall()
+        "WHERE i.process_id = %s ORDER BY i.table_name, s.service, i.severity, i.column_name", (pid,)).fetchall()
     pairs = []                                               # (сервис, таблица) в порядке шагов
     for s in steps:
         if s[9] and (s[1], s[9]) not in pairs:
             pairs.append((s[1], s[9]))
-    if not pairs and (proc[5] or {}).get("table"):           # запуск, созданный run_file.py
-        pairs = [("bb_load", proc[5]["table"])]
+    params = proc[5] or {}
+    if not pairs and params.get("table"):                   # старый запуск одного файла
+        pairs = [(params.get("service") or "bb_load", params["table"])]
     previews = []
     for service, t in pairs[:3]:                             # превью не больше трёх таблиц
         stg = "stg_" + t
@@ -213,10 +215,11 @@ def render_run(data):
         f"<td>{'' if s[6] is None else s[6]}</td><td>{'' if s[7] is None else s[7]}</td>"
         f"<td class='muted'>{esc(s[8])}</td></tr>" for s in steps)
     issue_rows = "".join(
-        f"<tr><td>{badge(i[0])}</td><td class='mono'>{esc(i[6] or '—')}</td><td>{esc(i[1])}</td>"
+        f"<tr><td>{badge(i[0])}</td><td>{esc(i[7] or '—')}</td>"
+        f"<td class='mono'>{esc(i[6] or '—')}</td><td>{esc(i[1])}</td>"
         f"<td class='mono'>{esc(i[2] or '—')}</td><td>{esc(i[3])}</td>"
         f"<td>{'' if i[4] is None else f'{i[4]} из {i[5]}'}</td></tr>" for i in issues)
-    issues_html = (f"<table><tr><th>Серьёзность</th><th>Таблица</th><th>Шаг</th><th>Столбец</th>"
+    issues_html = (f"<table><tr><th>Серьёзность</th><th>Сервис</th><th>Таблица</th><th>Шаг</th><th>Столбец</th>"
                    f"<th>Тип</th><th>Строк</th></tr>{issue_rows}</table>" if issues
                    else '<p class="muted">Проблем не найдено.</p>')
     prev_html = ""
@@ -226,19 +229,20 @@ def render_run(data):
                             for r in rows)
         prev_html += (f'<div class="card"><h2>Чистые данные: {esc(name)} (первые 5 строк этого запуска)</h2>'
                       f'<div class="scroll"><table><tr>{head}</tr>{body_rows}</table></div></div>')
-    files = ", ".join(esc(j.get("file")) for j in jobs) or "—"
+    files = ", ".join(esc(name) for name in dict.fromkeys(job.get("file") for job in jobs) if name) or "—"
     body = (f'<p><a class="row" href="/">← все запуски</a></p>'
             f'<div class="card"><h2>Запуск</h2><div class="summary">'
             f'<div><span>process_id</span><b class="mono">{esc(pid)}</b></div>'
             f"<div><span>Итог</span>{badge(status)}</div>"
-            f"<div><span>Таблиц</span>{len(jobs) or '—'}</div>"
+            f"<div><span>Заданий</span>{len(jobs) or '—'}</div>"
             f"<div><span>Файлы</span>{files}</div><div><span>Создан</span>{fmt_dt(created)}</div>"
             f"</div></div>"
             f'<div class="card"><h2>Шаги</h2><div class="scroll"><table><tr><th>№</th><th>Сервис</th>'
             f"<th>Таблица</th><th>Шаг</th><th>Статус</th><th>Время</th><th></th><th>Прочитано</th>"
             f"<th>Загружено</th><th>Отклонено</th><th>Сообщение</th></tr>{step_rows}</table></div></div>"
             f'<div class="card"><h2>Найденные проблемы</h2>{issues_html}</div>{prev_html}')
-    return page("Запуск " + str(pid)[:8], body, refresh=status in ("NEW", "IN_PROGRESS"))
+    active = status in ("NEW", "IN_PROGRESS") or any(step[3] == "IN_PROGRESS" for step in steps)
+    return page("Запуск " + str(pid)[:8], body, refresh=active)
 
 
 # ------------------------------------------------------------------ сервер
