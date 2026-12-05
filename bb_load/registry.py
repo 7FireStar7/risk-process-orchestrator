@@ -27,20 +27,21 @@ def sync_rules(conn, registry: dict, table: str) -> int:
     rows = []
     for c in t["columns"]:
         rw = c.get("required_when")
+        sentinels = c.get("sentinel_values")
         rows.append((table, c["name"], c["severity"], "VALUE", c.get("type"),
                      c.get("date_format"), bool(c.get("unique")), c.get("note"),
-                     Jsonb(rw) if rw else None))
+                     Jsonb(rw) if rw else None, Jsonb(sentinels) if sentinels else None))
     for name in t.get("presence_only", []):
-        rows.append((table, name, "WARNING", "PRESENCE_ONLY", None, None, False, None, None))
+        rows.append((table, name, "WARNING", "PRESENCE_ONLY", None, None, False, None, None, None))
     for name in t.get("unclassified", []):
         rows.append((table, name, "WARNING", "PRESENCE_ONLY", None, None, False,
-                     "не классифицирован: проверяется только наличие", None))
+                     "не классифицирован: проверяется только наличие", None, None))
     with conn.cursor() as cur:
         cur.execute("DELETE FROM validation_rule WHERE table_name = %s", (table,))
         cur.executemany(
             "INSERT INTO validation_rule (table_name, column_name, severity, check_mode, "
-            "data_type, date_format, is_unique, note, required_when) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)", rows)
+            "data_type, date_format, is_unique, note, required_when, sentinel_values) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", rows)
     return len(rows)
 
 
@@ -48,7 +49,7 @@ def load_rules(conn, table: str) -> list:
     with conn.cursor() as cur:
         cur.execute(
             "SELECT column_name, severity, check_mode, data_type, date_format, "
-            "is_unique, required_when FROM validation_rule WHERE table_name = %s "
+            "is_unique, required_when, sentinel_values FROM validation_rule WHERE table_name = %s "
             "ORDER BY column_name", (table,))
-        keys = ["column", "severity", "mode", "type", "date_format", "unique", "required_when"]
+        keys = ["column", "severity", "mode", "type", "date_format", "unique", "required_when", "sentinel_values"]
         return [dict(zip(keys, r)) for r in cur.fetchall()]
