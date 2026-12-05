@@ -97,10 +97,12 @@ flowchart LR
 
 Для ночного запуска задайте в Планировщике заданий Windows ежедневный триггер, например в 02:00. В «Программа» укажите абсолютный путь к `.venv\Scripts\python.exe`, в аргументах — `-m tools.scheduled_run` и пути нужных CSV, в рабочей папке — корень репозитория.
 
-На macOS пример строки для ежедневного запуска в 02:00 через `crontab -e`:
+Для macOS есть [шаблон LaunchAgent](../tools/local.risk-process-orchestrator.demo-nightly.plist). Он готовит запуск двух демо-CSV в 02:00 по времени Mac. Адрес `127.0.0.1:18000` предназначен для отдельно запущенного оркестратора с тестовой базой.
 
-```cron
-0 2 * * * cd "/путь/к/репозиторию" && .venv/bin/python -m tools.scheduled_run data/cbonds_tradings_stocks_nightly.csv
+После согласования демонстрационного стенда подготовьте копию шаблона и замените оба `__DEMO_PROJECT_DIR__` на абсолютный путь к его репозиторию. Проверьте копию командой `plutil -lint`. Для установки поместите проверенную копию в `~/Library/LaunchAgents` и зарегистрируйте её в своей сессии:
+
+```sh
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.risk-process-orchestrator.demo-nightly.plist
 ```
 
-К моменту запуска должны работать оркестратор, оба сервиса и PostgreSQL.
+К моменту запуска должны работать оркестратор на порту 18000, оба сервиса и отдельная база PostgreSQL. Результат можно проверить в карточке процесса и по `trigger_source = 'SCHEDULE'`.
