@@ -2,7 +2,7 @@
 from psycopg.types.json import Jsonb
 
 
-def create_process(conn, jobs):
+def create_process(conn, jobs, *, trigger_source="MANUAL"):
     """Создаёт один запуск и шаги всех заданий (статус PENDING).
 
     jobs: список {service, table, file_name, steps}. В каждое задание добавляется
@@ -11,8 +11,8 @@ def create_process(conn, jobs):
     """
     summary = [{"service": j["service"], "table": j["table"], "file": j["file_name"]} for j in jobs]
     pid = str(conn.execute(
-        "INSERT INTO process_run (process_type, params) VALUES (%s, %s) RETURNING process_id",
-        ("PIPELINE", Jsonb({"jobs": summary}))).fetchone()[0])
+        "INSERT INTO process_run (process_type, trigger_source, params) VALUES (%s, %s, %s) RETURNING process_id",
+        ("PIPELINE", trigger_source, Jsonb({"jobs": summary}))).fetchone()[0])
     order = 0
     for job in jobs:
         job["sids"] = {}
