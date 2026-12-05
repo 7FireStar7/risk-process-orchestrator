@@ -30,7 +30,7 @@ from pydantic import BaseModel
 from .config import load_env
 from .loader import copy_rows, ensure_raw_table, raw_name
 from .reader import read_file
-from .registry import load_registry, load_rules, sync_rules
+from .registry import load_registry, sync_and_load_rules
 from .schema import connect, ensure_schema
 from .stager import ensure_stg_table, stage_rows, stg_name
 from .validator import build_checks, run_checks, structural_issues, validation_message
@@ -184,8 +184,7 @@ def run_step(step: Literal["read", "load", "validate", "stage"], body: StepReque
     try:
         with connect(SERVICE_NAME) as conn:
             ensure_schema(conn, SERVICE_NAME)
-            sync_rules(conn, registry, body.table)
-            rules = load_rules(conn, body.table)
+            rules = sync_and_load_rules(conn, registry, body.table)
             result = STEP_FUNCTIONS[step](conn, cid, body.table, registry["tables"][body.table], rules, path)
             conn.commit()
     except HTTPException:
