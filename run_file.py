@@ -12,7 +12,7 @@ from bb_load.schema import connect, ensure_schema
 from bb_load.registry import load_registry, sync_rules, load_rules
 from bb_load.reader import read_file
 from bb_load.loader import ensure_raw_table, copy_rows
-from bb_load.validator import structural_issues, build_checks, run_checks
+from bb_load.validator import structural_issues, build_checks, run_checks, validation_message
 from bb_load.stager import ensure_stg_table, stage_rows
 
 STEPS = [("read", 1), ("load", 2), ("validate", 3), ("stage", 4)]
@@ -74,11 +74,12 @@ def process(conn, pid, sids, table, entry, path):
     try:
         found = run_checks(conn, pid, build_checks(table, rules, res.header))
         write_issues(conn, pid, sids["validate"], table, found)
+        message = validation_message(conn, pid, table, rules, res.header, found)
     except Exception as e:
         conn.rollback()
         finish_step(conn, sids["validate"], f"ошибка проверки: {e}", status="ERROR")
         return
-    finish_step(conn, sids["validate"], f"найдено проблем: {len(found)}", read=len(res.rows))
+    finish_step(conn, sids["validate"], message, read=len(res.rows))
     # ---- шаг 4: раскладка в чистую таблицу stg_<таблица> ----
     start_step(conn, sids["stage"])
     try:

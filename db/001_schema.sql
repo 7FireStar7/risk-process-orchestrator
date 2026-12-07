@@ -21,8 +21,6 @@ DROP FUNCTION IF EXISTS step_status_from_issues(bigint);
 CREATE TABLE process_run (
     process_id     uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     process_type   text        NOT NULL,
-    trigger_source text        NOT NULL DEFAULT 'MANUAL'
-                               CHECK (trigger_source IN ('MANUAL', 'SCHEDULE')),
     status         text        NOT NULL DEFAULT 'NEW'
                                CHECK (status IN ('NEW', 'IN_PROGRESS', 'OK', 'WARNING', 'ERROR')),
     params         jsonb       NOT NULL DEFAULT '{}'::jsonb,
