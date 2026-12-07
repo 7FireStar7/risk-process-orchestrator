@@ -1,4 +1,5 @@
 import unittest
+from contextlib import nullcontext
 
 from orchestrator.pipeline import run_job, run_pipeline
 
@@ -7,14 +8,19 @@ class FakeConn:
     """Записывает обращения к БД: (вид, параметры)."""
     def __init__(self):
         self.steps = {}           # step_id -> (статус, сообщение)
-        self.issues = 0
+        self.issue_batches = []
 
     def execute(self, query, params=()):
         if query.startswith("UPDATE step_run SET status = %s"):
             self.steps[params[-1]] = (params[0], params[1])
-        elif query.startswith("INSERT INTO validation_issue"):
-            self.issues += 1
         return self
+
+    def cursor(self):
+        return nullcontext(self)
+
+    def executemany(self, query, params):
+        if query.startswith("INSERT INTO validation_issue"):
+            self.issue_batches.append(list(params))
 
     def commit(self):
         pass
@@ -45,6 +51,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual([c[0] for c in calls], ["read", "load", "validate", "stage"])
         self.assertTrue(all(c[1] == PID for c in calls))             # сквозной ID в каждом вызове
         self.assertEqual({v[0] for v in conn.steps.values()}, {"OK"})
+        self.assertEqual(conn.issue_batches, [])
 
     def test_service_down_marks_first_step_error_only(self):
         conn = FakeConn()
@@ -65,7 +72,25 @@ class PipelineTests(unittest.TestCase):
                                 issues=[{"column": None, "severity": "ERROR", "issue_type": "NO_DATA"}]), ""
         self.assertFalse(run_job(conn, PID, make_job("svc", "t", 1), "u", call))
         self.assertEqual(calls, ["read"])
-        self.assertEqual(conn.issues, 1)
+        self.assertEqual(conn.issue_batches, [[(PID, 1, "t", None, "ERROR", "NO_DATA", None, None)]])
+
+    def test_validation_issues_for_one_step_use_one_batch(self):
+        conn = FakeConn()
+        issues = [
+            {"column": "price", "severity": "WARNING", "issue_type": "EMPTY", "rows_bad": 2, "rows_total": 10},
+            {"column": "settlement", "severity": "WARNING", "issue_type": "BAD_DATE_FORMAT", "rows_bad": 1, "rows_total": 10},
+        ]
+
+        def call(url, step, pid, table, path):
+            payload = {**ok(step), "status": "WARNING", "issues": issues} if step == "validate" else ok(step)
+            return 200, pid, payload, ""
+
+        self.assertTrue(run_job(conn, PID, make_job("svc", "t", 1), "u", call))
+        self.assertEqual(conn.issue_batches, [[
+            (PID, 3, "t", "price", "WARNING", "EMPTY", 2, 10),
+            (PID, 3, "t", "settlement", "WARNING", "BAD_DATE_FORMAT", 1, 10),
+        ]])
+        self.assertEqual(conn.steps[3][0], "WARNING")
 
     def test_foreign_correlation_id_is_error(self):
         conn = FakeConn()

@@ -2,7 +2,7 @@
 from psycopg.types.json import Jsonb
 
 
-def create_process(conn, jobs):
+def create_process(conn, jobs, *, trigger_source="MANUAL"):
     """Создаёт один запуск и шаги всех заданий (статус PENDING).
 
     jobs: список {service, table, file_name, steps}. В каждое задание добавляется
@@ -11,8 +11,8 @@ def create_process(conn, jobs):
     """
     summary = [{"service": j["service"], "table": j["table"], "file": j["file_name"]} for j in jobs]
     pid = str(conn.execute(
-        "INSERT INTO process_run (process_type, params) VALUES (%s, %s) RETURNING process_id",
-        ("PIPELINE", Jsonb({"jobs": summary}))).fetchone()[0])
+        "INSERT INTO process_run (process_type, trigger_source, params) VALUES (%s, %s, %s) RETURNING process_id",
+        ("PIPELINE", trigger_source, Jsonb({"jobs": summary}))).fetchone()[0])
     order = 0
     for job in jobs:
         job["sids"] = {}
@@ -40,9 +40,15 @@ def finish_step(conn, sid, status, message=None, read=None, loaded=None, rejecte
 
 
 def write_issues(conn, pid, sid, table, issues):
-    for i in issues:
-        conn.execute(
+    if not issues:
+        return
+    with conn.cursor() as cursor:
+        cursor.executemany(
             "INSERT INTO validation_issue (process_id, step_id, table_name, column_name, severity, "
             "issue_type, rows_bad, rows_total) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (pid, sid, table, i.get("column"), i["severity"], i["issue_type"],
-             i.get("rows_bad"), i.get("rows_total")))
+            [
+                (pid, sid, table, issue.get("column"), issue["severity"], issue["issue_type"],
+                 issue.get("rows_bad"), issue.get("rows_total"))
+                for issue in issues
+            ],
+        )

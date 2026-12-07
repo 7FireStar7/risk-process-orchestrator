@@ -1,4 +1,6 @@
 """Проверка содержимого сырой таблицы SQL-запросами по правилам validation_rule."""
+from datetime import date
+
 from psycopg import sql
 from .loader import raw_name
 from .stager import DATE_SPEC
@@ -89,3 +91,42 @@ def run_checks(conn, process_id: str, checks: list) -> list:
             if bad:
                 found.append((col, sev, issue, bad, total))
     return found
+
+
+def _sentinel_predicate(rule, values):
+    value = sql.SQL("btrim({})").format(sql.Identifier(rule["column"]))
+    fmt = rule["date_format"]
+    if rule["type"] != "date" or fmt not in DATE_RX:
+        return sql.SQL("{} = ANY(%s)").format(value), [values]
+
+    pattern = "%Y-%m-%d"
+    if fmt.startswith("DD.MM.YYYY"):
+        pattern = "%d.%m.%Y"
+    elif fmt == "YYYYMMDD":
+        pattern = "%Y%m%d"
+    prefixes = [date.fromisoformat(item).strftime(pattern) for item in values]
+    condition = sql.SQL("{value} ~ %s AND left({value}, %s) = ANY(%s)").format(value=value)
+    return condition, [DATE_RX[fmt], len(prefixes[0]), prefixes]
+
+
+def validation_message(conn, process_id, table, rules, header, found):
+    """Пишет число известных заглушек в сообщение шага без изменения статуса."""
+    present = set(header)
+    columns, counts, params = [], [], []
+    for rule in rules:
+        values = rule.get("sentinel_values")
+        if rule["mode"] == "VALUE" and rule["column"] in present and values:
+            columns.append(rule["column"])
+            condition, arguments = _sentinel_predicate(rule, list(map(str, values)))
+            counts.append(sql.SQL("count(*) FILTER (WHERE {})").format(condition))
+            params.extend(arguments)
+
+    message = f"найдено проблем: {len(found)}"
+    if not counts:
+        return message
+    query = sql.SQL("SELECT {} FROM {} WHERE process_id = %s").format(
+        sql.SQL(", ").join(counts), sql.Identifier(raw_name(table)),
+    )
+    totals = conn.execute(query, (*params, str(process_id))).fetchone()
+    markers = ", ".join(f"{name} — {total}" for name, total in zip(columns, totals) if total)
+    return f"{message}; заглушки: {markers}" if markers else message
