@@ -9,5 +9,6 @@ incoming/
 *.xls
 *.xlsx
 !Data_description*.xlsx
+~$*
 # синтетические тестовые файлы (вымышленные данные) можно коммитить
 !demo_data/*.csv
