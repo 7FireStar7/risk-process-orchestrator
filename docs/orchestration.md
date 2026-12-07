@@ -81,28 +81,8 @@ flowchart LR
 
 | Запрос | Что делает |
 |---|---|
-| `POST /api/processes` | запускает процесс из одного или нескольких файлов. Необязательное поле формы `trigger_source` принимает `MANUAL` или `SCHEDULE` |
+| `POST /api/processes` | запускает процесс из одного или нескольких файлов. |
 | `GET /api/processes` | список запусков |
 | `GET /api/processes/{process_id}` | вся цепочка шагов запуска. Проблемы привязаны к сервису, таблице и шагу |
 | `GET /api/config` | настроенные сервисы, шаги и шаблоны имён файлов |
 | `GET /health` | состояние оркестратора и доступность сервисов |
-
-## Запуск по расписанию
-
-Команда отправляет выбранные CSV в `POST /api/processes`. Оркестратор сохраняет в `process_run.trigger_source` значение `SCHEDULE`, создаёт общий `process_id` и выполняет те же шаги, что и при запуске с дашборда.
-
-```powershell
-.venv\Scripts\python.exe -m tools.scheduled_run demo_data\cbonds_tradings_stocks__ok.csv demo_data\olb_rtsclients__ok.csv
-```
-
-Для ночного запуска задайте в Планировщике заданий Windows ежедневный триггер, например в 02:00. В «Программа» укажите абсолютный путь к `.venv\Scripts\python.exe`, в аргументах — `-m tools.scheduled_run` и пути нужных CSV, в рабочей папке — корень репозитория.
-
-Для macOS есть [шаблон LaunchAgent](../tools/local.risk-process-orchestrator.demo-nightly.plist). Он готовит запуск двух демо-CSV в 02:00 по времени Mac. Адрес `127.0.0.1:18000` предназначен для отдельно запущенного оркестратора с тестовой базой.
-
-После согласования демонстрационного стенда подготовьте копию шаблона и замените оба `__DEMO_PROJECT_DIR__` на абсолютный путь к его репозиторию. Проверьте копию командой `plutil -lint`. Для установки поместите проверенную копию в `~/Library/LaunchAgents` и зарегистрируйте её в своей сессии:
-
-```sh
-launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.risk-process-orchestrator.demo-nightly.plist
-```
-
-К моменту запуска должны работать оркестратор на порту 18000, оба сервиса и отдельная база PostgreSQL. Результат можно проверить в карточке процесса и по `trigger_source = 'SCHEDULE'`.

@@ -56,8 +56,6 @@ python -m uvicorn orchestrator.app:app --port 8000
 
 Сверка CSV, `raw` и `stg` по идентификатору запуска — `python -m tools.reconcile PROCESS_ID`.
 
-Запуск для планировщика — `python -m tools.scheduled_run demo_data/cbonds_tradings_stocks__ok.csv`. Настройка расписания описана в [документации](docs/orchestration.md#запуск-по-расписанию).
-
 ## Ключевые решения
 
 - **Сквозной `process_id`.** Создаётся оркестратором, передаётся в заголовке, пишется в журнал сервиса и в каждую строку данных. По одному ID собирается вся цепочка.

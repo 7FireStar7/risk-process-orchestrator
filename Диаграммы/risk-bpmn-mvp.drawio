@@ -38,15 +38,6 @@
         <mxCell id="end" value="" style="html=0;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#163149;strokeColor=#255788;strokeWidth=1.6;fillColor=#ffffff;shape=mxgraph.bpmn.event;perimeter=ellipsePerimeter;outline=end;symbol=general;" vertex="1" parent="lane-0">
           <mxGeometry x="1476" y="45" width="34" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="timer" value="" style="html=0;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#163149;strokeColor=#255788;strokeWidth=1.6;fillColor=#ffffff;shape=mxgraph.bpmn.event;perimeter=ellipsePerimeter;outline=standard;symbol=timer;" vertex="1" parent="lane-1">
-          <mxGeometry x="176" y="156" width="34" height="34" as="geometry" />
-        </mxCell>
-        <mxCell id="timer-title" value="По расписанию" style="html=0;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#163149;strokeColor=#255788;strokeWidth=1.6;fillColor=#ffffff;text;strokeColor=none;fillColor=none;align=left;spacing=2;" vertex="1" parent="lane-1">
-          <mxGeometry x="167" y="198" width="151" height="20" as="geometry" />
-        </mxCell>
-        <mxCell id="scheduled" value="Отправить CSV в API" style="html=0;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#163149;strokeColor=#255788;strokeWidth=1.6;fillColor=#ffffff;shape=mxgraph.bpmn.task2;rectStyle=rounded;size=10;taskMarker=service;spacing=8;" vertex="1" parent="lane-1">
-          <mxGeometry x="241" y="144" width="174" height="58" as="geometry" />
-        </mxCell>
         <mxCell id="route" value="Определить таблицы&#10;по именам CSV" style="html=0;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontColor=#163149;strokeColor=#255788;strokeWidth=1.6;fillColor=#ffffff;shape=mxgraph.bpmn.task2;rectStyle=rounded;size=10;taskMarker=service;spacing=8;" vertex="1" parent="lane-1">
           <mxGeometry x="458" y="39" width="165" height="60" as="geometry" />
         </mxCell>
@@ -109,16 +100,6 @@
             <Array as="points">
               <mxPoint x="362" y="226" />
               <mxPoint x="574.5" y="226" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="edge-3" parent="1" edge="1" style="edgeStyle=segmentEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#52677b;strokeWidth=1.6;endArrow=block;endFill=1;html=0;jumpStyle=arc;jumpSize=8;fontFamily=Arial;fontSize=13;fontColor=#31495f;labelBackgroundColor=#ffffff;" value="" source="timer" target="scheduled">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="edge-4" parent="1" edge="1" style="edgeStyle=segmentEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#52677b;strokeWidth=1.6;endArrow=block;endFill=1;html=0;jumpStyle=arc;jumpSize=8;fontFamily=Arial;fontSize=13;fontColor=#31495f;labelBackgroundColor=#ffffff;" value="" source="scheduled" target="route">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="574.5" y="394" />
             </Array>
           </mxGeometry>
         </mxCell>
