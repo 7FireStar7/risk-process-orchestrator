@@ -9,14 +9,27 @@ PID = uuid.uuid4()
 
 
 class RenderTests(unittest.TestCase):
+    def test_error_report_waits_for_processing_to_complete(self):
+        steps = [(1, "bb_load", "read", "ERROR", 5, None, None, None, "Ошибка", "one"),
+                 (2, "bi_load", "read", "PENDING", None, None, None, None, None, "two")]
+        params = {"processing_complete": False}
+        proc = (PID, "ERROR", NOW, NOW, NOW, params)
+        pending = dash.render_run((proc, steps, []), export_available=True)
+        self.assertIn("Отчёт доступен после завершения обработки", pending)
+        self.assertNotIn("/report.xlsx", pending)
+        params["processing_complete"] = True
+        completed = dash.render_run((proc, steps, []), export_available=True)
+        self.assertIn("/report.xlsx", completed)
+
     def test_index_collapses_many_tables(self):
-        runs = [(PID, "OK", NOW, "a, b, c, d, e", 120, 0), (uuid.uuid4(), "ERROR", NOW, "a", 50, 2)]
+        runs = [(PID, "OK", NOW, "a, b, c, d, e", 120, 0, 5), (uuid.uuid4(), "ERROR", NOW, "a", 50, 2, 1)]
         page = dash.render_index(runs, [("process_run", 2)], True, run_total=53, services={"bb_load": True})
         self.assertIn("Последние 2 (всего 53)", page)
         self.assertIn("5 таблиц", page)
         self.assertIn('name="service" value="bb_load"', page)
         self.assertIn("Сбросить данные", page)
         self.assertIn("Доступно только в режиме демо", page)
+        self.assertIn('href="/journal.xlsx" download', page)
 
     def test_run_page_shows_table_per_step_and_escapes_values(self):
         steps = [(1, "bb_load", "read", "OK", 10, 5, None, 0, "<b>x</b>", "t_one"),

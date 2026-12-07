@@ -48,7 +48,9 @@ def fetch_runs(conn):
         "                 FROM step_run s WHERE s.process_id = p.process_id AND s.table_name IS NOT NULL), "
         "                p.params->>'table'), "
         "       round(extract(epoch FROM (p.finished_at - p.started_at)) * 1000)::int, "
-        "       (SELECT count(*) FROM validation_issue i WHERE i.process_id = p.process_id) "
+        "       (SELECT count(*) FROM validation_issue i WHERE i.process_id = p.process_id), "
+        "       (SELECT count(DISTINCT (s.service, s.table_name)) "
+        "        FROM step_run s WHERE s.process_id = p.process_id) "
         "FROM process_run p ORDER BY p.created_at DESC, p.process_id DESC LIMIT %s", (RUN_LIMIT,)).fetchall()
 
 
@@ -56,9 +58,9 @@ def count_runs(conn):
     return conn.execute("SELECT count(*) FROM process_run").fetchone()[0]
 
 
-def render_journal(conn):
+def render_journal(conn, *, export_available=False):
     return templates.get_template("journal.html").render(
-        runs=fetch_runs(conn), run_total=count_runs(conn), services={})
+        runs=fetch_runs(conn), run_total=count_runs(conn), services={}, export_available=export_available)
 
 
 def fetch_state(conn):
@@ -139,10 +141,21 @@ def render_message(title, message):
 def render_index(runs, state, demo_mode, *, run_total, services=None, patterns=None):
     return templates.get_template("index.html").render(
         title="Журнал запусков", runs=runs, state=state, demo_mode=demo_mode,
-        run_total=run_total, services=services, patterns=patterns or {}, refresh="smart")
+        run_total=run_total, services=services, patterns=patterns or {}, refresh="smart",
+        export_available=services is not None)
 
 
-def render_run(data):
+def run_report_ready(data):
+    proc, steps, _ = data
+    status, params = proc[1], proc[5] or {}
+    if status not in ("OK", "WARNING", "ERROR"):
+        return False
+    if "processing_complete" in params:
+        return params["processing_complete"] is True
+    return bool(steps) and all(step[3] in ("OK", "WARNING", "ERROR") for step in steps)
+
+
+def render_run(data, *, export_available=False):
     proc, steps, issues = data
     pid, status, created, _, _, params = proc
     params = params or {}
@@ -151,11 +164,13 @@ def render_run(data):
     groups = {}
     for step in steps:
         groups.setdefault((step[1], step[9]), []).append(step)
-    active = status in ("NEW", "IN_PROGRESS") or any(step[3] == "IN_PROGRESS" for step in steps)
+    active = (params.get("processing_complete") is False or status in ("NEW", "IN_PROGRESS")
+              or any(step[3] == "IN_PROGRESS" for step in steps))
     return templates.get_template("run.html").render(
         title="Запуск " + str(pid)[:8], pid=pid, status=status, created=created,
         files=files, job_count=len(jobs), groups=groups, issues=issues,
-        refresh="active" if active else None)
+        refresh="active" if active else None, export_available=export_available,
+        report_ready=run_report_ready(data))
 
 
 # ------------------------------------------------------------------ сервер

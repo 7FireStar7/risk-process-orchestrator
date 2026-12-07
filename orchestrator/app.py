@@ -13,12 +13,13 @@ from typing import Annotated
 import httpx
 import psycopg
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import dashboard as dash
 from bb_load.config import db_conninfo, load_env
-from .db import create_process
+from .db import create_process, mark_process_complete
+from .excel_reports import XLSX_MIME, export_journal, export_run
 from .pipeline import run_pipeline
 from .routing import load_config, match_files, patterns_of, problem_text, service_url
 
@@ -95,6 +96,7 @@ def _start(files, background: BackgroundTasks, service: str | None = None, *, fr
 def _run(pid, jobs, config):
     with psycopg.connect(db_conninfo()) as conn:
         run_pipeline(conn, pid, jobs, config)
+        mark_process_complete(conn, pid)
 
 
 def _uuid_or_404(value: str) -> str:
@@ -148,7 +150,15 @@ def launch_folder(
 @app.get("/journal", response_class=HTMLResponse, include_in_schema=False)
 def journal():
     with psycopg.connect(db_conninfo()) as conn:
-        return dash.render_journal(conn)
+        return dash.render_journal(conn, export_available=True)
+
+
+@app.get("/journal.xlsx", include_in_schema=False)
+def journal_excel():
+    with psycopg.connect(db_conninfo()) as conn:
+        runs = dash.fetch_runs(conn)
+    return Response(export_journal(runs), media_type=XLSX_MIME,
+                    headers={"Content-Disposition": 'attachment; filename="risk-process-journal.xlsx"'})
 
 
 @app.get("/run/{process_id}", response_class=HTMLResponse, include_in_schema=False)
@@ -158,7 +168,20 @@ def run_page(process_id: str):
         data = dash.fetch_run(conn, pid)
     if not data:
         raise HTTPException(404, "Запуск не найден")
-    return dash.render_run(data)
+    return dash.render_run(data, export_available=True)
+
+
+@app.get("/run/{process_id}/report.xlsx", include_in_schema=False)
+def run_excel(process_id: str):
+    pid = _uuid_or_404(process_id)
+    with psycopg.connect(db_conninfo()) as conn:
+        data = dash.fetch_run(conn, pid)
+    if not data:
+        raise HTTPException(404, "Запуск не найден")
+    if not dash.run_report_ready(data):
+        raise HTTPException(409, "Отчёт будет доступен после завершения обработки")
+    return Response(export_run(data), media_type=XLSX_MIME,
+                    headers={"Content-Disposition": f'attachment; filename="risk-process-{pid}.xlsx"'})
 
 
 @app.post("/reset", include_in_schema=False)

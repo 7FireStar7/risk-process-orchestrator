@@ -83,7 +83,7 @@ function showLocation() {
 if (journal) {
   document.addEventListener("click", event => {
     const link = event.target.closest("a[href]");
-    if (!link || link.origin !== location.origin ||
+    if (!link || link.hasAttribute("download") || link.origin !== location.origin ||
         (link.pathname !== "/" && !link.pathname.startsWith("/run/")) ||
         event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();

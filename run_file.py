@@ -14,6 +14,7 @@ from bb_load.reader import read_file
 from bb_load.loader import ensure_raw_table, copy_rows
 from bb_load.validator import structural_issues, build_checks, run_checks, validation_message
 from bb_load.stager import ensure_stg_table, stage_rows
+from orchestrator.db import mark_process_complete
 
 STEPS = [("read", 1), ("load", 2), ("validate", 3), ("stage", 4)]
 
@@ -125,7 +126,8 @@ def main():
         sync_rules(conn, reg, a.table)
         pid = conn.execute("INSERT INTO process_run (process_type, params) VALUES (%s, %s) "
                            "RETURNING process_id",
-                           ("FILE_CHECK", Jsonb({"table": a.table, "file": a.file, "service": service}))).fetchone()[0]
+                           ("FILE_CHECK", Jsonb({"table": a.table, "file": a.file, "service": service,
+                                                "processing_complete": False}))).fetchone()[0]
         sids = {}
         for name, order in STEPS:
             sids[name] = conn.execute(
@@ -134,6 +136,8 @@ def main():
                 (pid, service, name, order, a.table)).fetchone()[0]
         conn.commit()
         process(conn, pid, sids, a.table, entry, a.file)
+        mark_process_complete(conn, pid)
+        conn.commit()
         report(conn, pid)
 
 

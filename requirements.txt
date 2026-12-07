@@ -5,3 +5,4 @@ uvicorn
 httpx
 python-multipart
 jinja2
+XlsxWriter>=3.2

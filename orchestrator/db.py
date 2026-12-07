@@ -12,7 +12,7 @@ def create_process(conn, jobs):
     summary = [{"service": j["service"], "table": j["table"], "file": j["file_name"]} for j in jobs]
     pid = str(conn.execute(
         "INSERT INTO process_run (process_type, params) VALUES (%s, %s) RETURNING process_id",
-        ("PIPELINE", Jsonb({"jobs": summary}))).fetchone()[0])
+        ("PIPELINE", Jsonb({"jobs": summary, "processing_complete": False}))).fetchone()[0])
     order = 0
     for job in jobs:
         job["sids"] = {}
@@ -24,6 +24,13 @@ def create_process(conn, jobs):
                 (pid, job["service"], step, order, job["table"])).fetchone()[0]
     conn.commit()
     return pid
+
+
+def mark_process_complete(conn, pid):
+    conn.execute(
+        "UPDATE process_run SET params = params || %s WHERE process_id = %s",
+        (Jsonb({"processing_complete": True}), pid),
+    )
 
 
 def start_step(conn, sid):

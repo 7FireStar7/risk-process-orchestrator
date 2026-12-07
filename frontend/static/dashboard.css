@@ -80,6 +80,8 @@ code, .mono { font-family: Consolas, monospace; font-size: .9em; }
 .empty { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 22px; color: var(--muted); }
 .run-head, .notice { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: clamp(16px, 3vw, 32px); }
 .section-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.export-link { display: inline-block; padding: 6px 11px; border: 1px solid var(--line); border-radius: 6px; font-weight: 650; text-decoration: none; }
+.export-link:hover { border-color: var(--accent); }
 .run-meta { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 16px 0 0; }
 .run-meta dt { color: var(--muted); font-size: 13px; }
 .run-meta dd { margin: 2px 0 0; overflow-wrap: anywhere; }
