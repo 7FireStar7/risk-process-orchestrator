@@ -8,11 +8,13 @@ import re
 import shutil
 import uuid
 from pathlib import Path
+from typing import Annotated
 
 import httpx
 import psycopg
-from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 import dashboard as dash
 from bb_load.config import db_conninfo, load_env
@@ -31,6 +33,8 @@ app = FastAPI(
     version="0.2.0",
 )
 
+app.mount("/static", StaticFiles(directory=dash.FRONTEND / "static"), name="static")
+
 
 def _safe_name(upload: UploadFile) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", Path(upload.filename or "file.csv").name)
@@ -46,34 +50,30 @@ def _services_status(config) -> dict:
     return status
 
 
-def _launch_form(config, status) -> str:
-    badges = " ".join(
-        f'<span class="badge {"ok" if ok else "err"}">{dash.esc(n)} {"доступен" if ok else "недоступен"}</span>'
-        for n, ok in status.items())
-    patterns = "".join(
-        f"<tr><td class='mono'>{dash.esc(', '.join(patterns_of(pat)))}</td><td>{dash.esc(sname)}</td><td>{dash.esc(t)}</td></tr>"
-        for sname, svc in config["services"].items() for t, pat in svc["tables"].items())
-    return ('<div class="card"><h2>Запуск процесса &nbsp;' + badges + "</h2>"
-            '<form method="post" action="/launch" enctype="multipart/form-data" '
-            'style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">'
-            '<input type="file" name="files" id="file" accept=".csv" multiple required>'
-            '<button type="submit" class="go">Запустить</button>'
-            '<span class="muted">Можно выбрать несколько файлов: таблица определяется по имени файла.</span></form>'
-            "<details style='margin-top:10px'><summary class='muted'>Какие имена файлов распознаются</summary>"
-            "<table><tr><th>Шаблон имени</th><th>Сервис</th><th>Таблица</th></tr>" + patterns +
-            "</table></details></div>")
-
-
-def _start(files, background: BackgroundTasks) -> str:
+def _start(files, background: BackgroundTasks, service: str | None = None, *, from_folder: bool = False) -> str:
     """Определяет таблицы по именам файлов, создаёт процесс, сохраняет файлы, запускает обработку."""
     config = load_config()
+    if service is not None:
+        selected = config["services"].get(service)
+        if selected is None:
+            raise ValueError("Неизвестный сервис")
+        config = {**config, "services": {service: selected}}
     uploads = {}
     for f in files:
         name = _safe_name(f)
+        if from_folder and not name.lower().endswith(".csv"):
+            continue
         if name in uploads:
+            if from_folder:
+                continue
             raise ValueError(f"Файл {name} выбран дважды")
         uploads[name] = f
-    jobs, unmatched, ambiguous = match_files(config, list(uploads))
+    names = sorted(uploads, key=str.casefold) if from_folder else list(uploads)
+    jobs, unmatched, ambiguous = match_files(config, names, keep_first=from_folder)
+    if from_folder:
+        if not jobs and not ambiguous:
+            raise ValueError("В выбранной папке нет CSV с подходящими именами для этого сервиса")
+        unmatched = []
     if unmatched or ambiguous or not jobs:
         raise ValueError("\n".join(problem_text(config, unmatched, ambiguous)) or "Файлы не выбраны")
     with psycopg.connect(db_conninfo()) as conn:
@@ -104,13 +104,6 @@ def _uuid_or_404(value: str) -> str:
         raise HTTPException(404, "Неверный идентификатор")
 
 
-def _error_page(message: str) -> HTMLResponse:
-    lines = "<br>".join(dash.esc(m) for m in message.split("\n"))
-    body = ('<p><a class="row" href="/">← назад</a></p>'
-            f'<div class="card"><h2>Запуск не создан</h2><p>{lines}</p></div>')
-    return HTMLResponse(dash.page("Ошибка запуска", body, False), status_code=400)
-
-
 # -------------------------------------------------------------- веб-интерфейс
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def index():
@@ -118,17 +111,44 @@ def index():
     status = _services_status(config)
     with psycopg.connect(db_conninfo()) as conn:
         runs, state = dash.fetch_runs(conn), dash.fetch_state(conn)
-    return dash.render_index(runs, state, dash.demo_mode(),
-                             extra_html=_launch_form(config, status), refresh="smart")
+        run_total = dash.count_runs(conn)
+    patterns = {
+        name: list(dict.fromkeys(pattern for rule in service["tables"].values() for pattern in patterns_of(rule)))
+        for name, service in config["services"].items()
+    }
+    return dash.render_index(runs, state, dash.demo_mode(), run_total=run_total, services=status, patterns=patterns)
 
 
 @app.post("/launch", include_in_schema=False)
-def launch(background: BackgroundTasks, files: list[UploadFile] = File(...)):
+def launch(
+    background: BackgroundTasks,
+    files: list[UploadFile] = File(...),
+    service: Annotated[str | None, Form()] = None,
+):
     try:
-        pid = _start(files, background)
+        pid = _start(files, background, service)
     except ValueError as e:
-        return _error_page(str(e))
+        return HTMLResponse(dash.render_message("Запуск не создан", str(e)), status_code=400)
     return RedirectResponse(f"/run/{pid}", status_code=303)
+
+
+@app.post("/launch-folder", include_in_schema=False)
+def launch_folder(
+    background: BackgroundTasks,
+    service: Annotated[str, Form()],
+    files: Annotated[list[UploadFile], File()],
+):
+    try:
+        pid = _start(files, background, service, from_folder=True)
+    except ValueError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+    return JSONResponse({"process_id": pid}, status_code=202)
+
+
+@app.get("/journal", response_class=HTMLResponse, include_in_schema=False)
+def journal():
+    with psycopg.connect(db_conninfo()) as conn:
+        return dash.render_journal(conn)
 
 
 @app.get("/run/{process_id}", response_class=HTMLResponse, include_in_schema=False)
@@ -195,7 +215,7 @@ def api_process(process_id: str):
         data = dash.fetch_run(conn, pid)
     if not data:
         raise HTTPException(404, "Запуск не найден")
-    proc, steps, issues, _ = data
+    proc, steps, issues = data
     return {
         "process_id": str(proc[0]), "status": proc[1], "created_at": proc[2].isoformat(),
         "jobs": (proc[5] or {}).get("jobs", []),

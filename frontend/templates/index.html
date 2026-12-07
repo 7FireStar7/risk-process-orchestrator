@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+{% if services is not none %}
+<section class="launch" aria-labelledby="launch-title">
+  <div class="launch-main">
+    <h1 id="launch-title">Новая раскладка</h1>
+    <p>Выберите папку, затем запустите нужный сервис. Подходящие CSV обработаются одним запуском.</p>
+    <form method="post" action="/launch-folder" enctype="multipart/form-data" id="folder-launch">
+      <label for="folder">Папка с CSV</label>
+      <input type="file" id="folder" webkitdirectory multiple required aria-describedby="folder-info">
+      <small id="folder-info" aria-live="polite"></small>
+      <p class="launch-result" role="status" hidden></p>
+      <div class="actions">
+        {% for service in services %}
+        <button type="submit" name="service" value="{{ service }}" disabled>Запустить: {{ service_label(service) }}</button>
+        {% endfor %}
+      </div>
+    </form>
+    <details class="manual-launch">
+      <summary>Выбрать отдельные CSV</summary>
+      <form method="post" action="/launch" enctype="multipart/form-data">
+        <label for="file">Файлы CSV</label>
+        <input type="file" name="files" id="file" accept=".csv" multiple required>
+        <div class="actions"><button type="submit" class="primary">Запустить все подходящие сервисы</button></div>
+      </form>
+    </details>
+  </div>
+  <aside class="connections" aria-label="Доступность сервисов">
+    <h2>Сервисы</h2>
+    <ul class="service-list">{% for service, available in services.items() %}
+      <li class="service-state {{ 'online' if available else 'offline' }}">
+        <strong>{{ service_label(service) }}</strong>
+        <span class="service-status">{{ 'Активен' if available else 'Недоступен' }}</span>
+      </li>
+    {% endfor %}</ul>
+  </aside>
+  <details class="file-patterns">
+    <summary>Поддерживаемые имена файлов</summary>
+    <div class="pattern-groups">
+      {% for service, names in patterns.items() %}
+      <section>
+        <h3>{{ service_label(service) }}</h3>
+        <ul>{% for name in names %}<li><code>{{ name }}</code></li>{% endfor %}</ul>
+      </section>
+      {% endfor %}
+    </div>
+  </details>
+</section>
+{% endif %}
+{% include "journal.html" %}
+<details class="database">
+  <summary>Состояние базы данных</summary>
+  <div class="scroll" tabindex="0" role="region" aria-label="Таблицы базы данных"><table>
+    <thead><tr><th>Таблица</th><th>Строк</th></tr></thead>
+    <tbody>{% for name, count in state %}<tr><td><code>{{ name }}</code></td><td>{{ count }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if demo_mode %}
+  <form class="reset-data" method="post" action="/reset" data-confirm="Удалить все запуски и данные в raw и stg?">
+    <button class="danger">Сбросить данные</button>
+    <span class="muted">Доступно только в режиме демо</span>
+  </form>
+  {% endif %}
+</details>
+{% endblock %}

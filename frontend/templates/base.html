@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Risk Process Orchestrator</title>
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <script defer src="/static/dashboard.js"></script>
+</head>
+<body data-refresh="{{ refresh or '' }}">
+  <header class="topbar"><div class="shell topbar-inner">
+    <a class="brand" href="/">Risk Process Orchestrator</a>
+  </div></header>
+  <main class="shell" id="dashboard">{% block content %}{% endblock %}</main>
+</body>
+</html>

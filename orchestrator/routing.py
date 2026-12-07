@@ -33,7 +33,7 @@ def service_url(svc: dict) -> str:
     return os.environ.get(svc.get("url_env") or "", "") or svc["default_url"]
 
 
-def match_files(config: dict, names: list):
+def match_files(config: dict, names: list, *, keep_first: bool = False):
     """Сопоставляет имена файлов с таблицами.
 
     Возвращает (jobs, unmatched, ambiguous):
@@ -41,6 +41,7 @@ def match_files(config: dict, names: list):
       unmatched  файлы, для которых таблица не найдена;
       ambiguous  описания неоднозначностей (несколько таблиц у одного сервиса или два файла на одну таблицу).
     Один файл может подойти нескольким сервисам: тогда каждый сервис получает своё задание.
+    При keep_first для каждой таблицы остаётся первый подходящий файл из списка.
     """
     services = config["services"]
     found, unmatched, ambiguous, seen = [], [], [], {}
@@ -59,7 +60,8 @@ def match_files(config: dict, names: list):
                 continue
             ti, table = hits[0]
             if (sname, table) in seen:
-                ambiguous.append(f"{name}: для таблицы {table} уже выбран файл {seen[(sname, table)]}")
+                if not keep_first:
+                    ambiguous.append(f"{name}: для таблицы {table} уже выбран файл {seen[(sname, table)]}")
                 continue
             seen[(sname, table)] = name
             found.append(((si, ti), dict(service=sname, table=table, file_name=name,

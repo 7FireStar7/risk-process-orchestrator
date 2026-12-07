@@ -1,0 +1,21 @@
+{% from "components.html" import badge %}
+<section class="journal">
+  <div class="section-head">
+    <h{{ 2 if services is not none else 1 }}>Журнал запусков</h{{ 2 if services is not none else 1 }}>
+    <div class="section-tools">
+      <span class="muted">{% if runs %}Последние {{ runs|length }} (всего {{ run_total }}){% else %}Всего: {{ run_total }}{% endif %}</span>
+    </div>
+  </div>
+  {% if runs %}
+  <div class="scroll" tabindex="0" role="region" aria-label="Таблица запусков"><table>
+    <thead><tr><th>process_id</th><th>Таблицы</th><th>Статус</th><th>Время запуска</th><th>Длительность</th><th>Проблемы</th></tr></thead>
+    <tbody>{% for pid, status, created, tables, duration, issues in runs %}
+      <tr><td><a class="mono" title="{{ pid }}" href="/run/{{ pid }}">{{ (pid|string)[:8] }}</a></td>
+        <td title="{{ tables or '' }}">{{ short_tables(tables) }}</td><td>{{ badge(status) }}</td>
+        <td class="nowrap">{{ fmt_dt(created) }}</td><td class="nowrap">{{ fmt_ms(duration) }}</td><td>{{ issues }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+    <p class="empty">{{ 'Загрузите CSV, чтобы здесь появился первый запуск.' if services is not none else 'Запуски появятся после обработки файлов.' }}</p>
+  {% endif %}
+</section>

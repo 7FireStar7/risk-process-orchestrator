@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "components.html" import badge %}
+{% block content %}
+<div class="run-content">
+<a class="back" href="/">← Все запуски</a>
+<section class="run-head">
+  <div class="section-head">
+    <div class="section-tools"><h1>Запуск</h1>{{ badge(status) }}</div>
+  </div>
+  <dl class="run-meta">
+    <div><dt>process_id</dt><dd><code>{{ pid }}</code></dd></div>
+    <div><dt>Создан</dt><dd>{{ fmt_dt(created) }}</dd></div>
+    <div><dt>Заданий</dt><dd>{{ job_count or '—' }}</dd></div>
+    <div><dt>Файлы</dt><dd>{{ files|join(', ') or '—' }}</dd></div>
+  </dl>
+</section>
+{% if issues %}
+<section class="issues">
+  <div class="section-head"><h2>Найденные проблемы: {{ issues|length }}</h2></div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Таблица найденных проблем"><table>
+    <thead><tr><th>Серьёзность</th><th>Сервис</th><th>Таблица</th><th>Шаг</th><th>Столбец</th><th>Тип</th><th>Строк</th></tr></thead>
+    <tbody>{% for severity, step, column, kind, bad, total, table, service in issues %}
+      <tr><td>{{ badge(severity) }}</td><td>{{ service_label(service) or '—' }}</td><td class='mono'>{{ table or '—' }}</td><td>{{ step or '—' }}</td>
+        <td><code>{{ column or '—' }}</code></td><td>{{ kind }}</td><td class="nowrap">{% if bad is not none %}{{ bad }} из {{ total }}{% else %}—{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+<section class="steps">
+  <div class="section-head"><h2>Ход обработки</h2>{% if refresh %}<span class="muted">Шаги обновляются автоматически</span>{% endif %}</div>
+  {% for (service, table), rows in groups.items() %}
+  <article class="job">
+    <div class="job-head"><h3>{{ service_label(service) }}</h3>{% if table %}<code>{{ table }}</code>{% endif %}</div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Шаги: {{ service_label(service) }}"><table>
+      <thead><tr><th>Шаг</th><th>Статус</th><th>Время</th><th>Прочитано</th><th>Загружено</th><th>Отклонено</th><th>Сообщение</th></tr></thead>
+      <tbody>{% for number, step_service, step, step_status, ms, read, loaded, rejected, message, step_table in rows %}
+        <tr><td class="step-name"><span>{{ number }}</span> {{ step }}</td><td>{{ badge(step_status) }}</td>
+          <td class="nowrap">{{ fmt_ms(ms) }}</td><td>{{ read if read is not none else '—' }}</td>
+          <td>{{ loaded if loaded is not none else '—' }}</td><td>{{ rejected if rejected is not none else '—' }}</td>
+          <td class="muted">{{ message or '—' }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+  </article>
+  {% else %}<p class="empty">Шаги пока не записаны.</p>{% endfor %}
+</section>
+</div>
+{% endblock %}
