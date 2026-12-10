@@ -376,7 +376,7 @@ tables:
     - name: trade_id
       severity: ERROR
       type: integer
-      unique: true
+      note: Совпадающий ID допускается у строк, которые различаются по другим полям.
     - name: external_reference
       severity: WARNING
       type: text

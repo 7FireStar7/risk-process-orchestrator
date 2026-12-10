@@ -2,7 +2,7 @@
 from datetime import date
 
 from psycopg import sql
-from .loader import raw_name
+from .loader import raw_source
 from .stager import DATE_SPEC
 
 # Значения, которые считаются «пусто» (в cbonds пустое пишется как None)
@@ -37,9 +37,9 @@ def structural_issues(rules: list, res) -> list:
     return out
 
 
-def build_checks(table: str, rules: list, header: list) -> list:
+def build_checks(table: str, rules: list, header: list, *, duplicates=()) -> list:
     """Список проверок: (столбец, серьёзность, тип проблемы, запрос, параметры)."""
-    raw, present, checks = sql.Identifier(raw_name(table)), set(header), []
+    raw, present, checks = raw_source(table, duplicates), set(header), []
     for r in rules:
         col, sev = r["column"], r["severity"]
         if r["mode"] != "VALUE" or col not in present:
@@ -49,11 +49,11 @@ def build_checks(table: str, rules: list, header: list) -> list:
         rw = r.get("required_when")
         if rw and rw.get("column") in present:
             q = sql.SQL("SELECT count(*) FILTER (WHERE {e} AND strpos(coalesce({cc}, ''), %s) > 0), "
-                        "count(*) FROM {t} WHERE process_id = %s").format(
+                        "count(*) FROM {t} AS source WHERE process_id = %s").format(
                 e=_empty(col), cc=sql.Identifier(rw["column"]), t=raw)
             checks.append((col, sev, "EMPTY_CONDITIONAL", q, ("{}", rw["contains"])))
         else:
-            q = sql.SQL("SELECT count(*) FILTER (WHERE {e}), count(*) FROM {t} "
+            q = sql.SQL("SELECT count(*) FILTER (WHERE {e}), count(*) FROM {t} AS source "
                         "WHERE process_id = %s").format(e=_empty(col), t=raw)
             checks.append((col, sev, "EMPTY", q, ()))
         # 2. тип значения
@@ -61,13 +61,13 @@ def build_checks(table: str, rules: list, header: list) -> list:
             if r["type"] == "date" else None
         if rx:
             q = sql.SQL("SELECT count(*) FILTER (WHERE NOT ({e}) AND btrim({c}) !~ %s), count(*) "
-                        "FROM {t} WHERE process_id = %s").format(e=_empty(col), c=c, t=raw)
+                        "FROM {t} AS source WHERE process_id = %s").format(e=_empty(col), c=c, t=raw)
             issue = "NOT_NUMBER" if r["type"] in TYPE_RX else "BAD_DATE_FORMAT"
             checks.append((col, sev, issue, q, (rx,)))
         # 3. дубликаты ключа
         if r["unique"]:
-            q = sql.SQL("SELECT count(*), (SELECT count(*) FROM {t} WHERE process_id = %s) FROM ("
-                        "SELECT {c} FROM {t} WHERE process_id = %s AND NOT ({e}) "
+            q = sql.SQL("SELECT count(*), (SELECT count(*) FROM {t} AS source WHERE process_id = %s) FROM ("
+                        "SELECT {c} FROM {t} AS source WHERE process_id = %s AND NOT ({e}) "
                         "GROUP BY {c} HAVING count(*) > 1) d").format(t=raw, c=c, e=_empty(col))
             checks.append((col, "ERROR", "DUPLICATE", q, ("PID_FIRST",)))
     return checks
@@ -109,7 +109,7 @@ def _sentinel_predicate(rule, values):
     return condition, [DATE_RX[fmt], len(prefixes[0]), prefixes]
 
 
-def validation_message(conn, process_id, table, rules, header, found):
+def validation_message(conn, process_id, table, rules, header, found, *, duplicates=()):
     """Пишет число известных заглушек в сообщение шага без изменения статуса."""
     present = set(header)
     columns, counts, params = [], [], []
@@ -124,8 +124,8 @@ def validation_message(conn, process_id, table, rules, header, found):
     message = f"найдено проблем: {len(found)}"
     if not counts:
         return message
-    query = sql.SQL("SELECT {} FROM {} WHERE process_id = %s").format(
-        sql.SQL(", ").join(counts), sql.Identifier(raw_name(table)),
+    query = sql.SQL("SELECT {} FROM {} AS source WHERE process_id = %s").format(
+        sql.SQL(", ").join(counts), raw_source(table, duplicates),
     )
     totals = conn.execute(query, (*params, str(process_id))).fetchone()
     markers = ", ".join(f"{name} — {total}" for name, total in zip(columns, totals) if total)

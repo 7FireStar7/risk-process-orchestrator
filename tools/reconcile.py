@@ -101,27 +101,29 @@ def reconcile_job(conn, pid, job, sample_size):
     data_columns = [column for column in stg_columns if column not in ("process_id", "row_num", "loaded_at")]
     raw_count, _ = stats(conn, raw, raw_columns, pid)
     stg_count, stg_nulls = stats(conn, stg, stg_columns, pid, data_columns)
-    steps = dict(conn.execute(
-        "SELECT step_name, rows_rejected FROM step_run WHERE process_id = %s "
+    steps = {step: (read, rejected) for step, read, rejected in conn.execute(
+        "SELECT step_name, rows_read, rows_rejected FROM step_run WHERE process_id = %s "
         "AND service = %s AND (table_name = %s OR table_name IS NULL)",
         (pid, service, table),
-    ).fetchall())
-    rejected = steps.get("stage")
+    ).fetchall()}
+    stage_read, rejected = steps.get("stage", (None, None))
+    duplicates = raw_count - stage_read if raw_count is not None and stage_read is not None else None
     raw_values = raw_sample(conn, raw, raw_columns, pid, parsed, sample_size)
     stg_values = stg_sample(conn, raw, raw_columns, stg, stg_columns, pid, entry, sample_size)
     csv_count = len(parsed.rows) if parsed is not None else None
-    complete = None not in (csv_count, raw_count, stg_count, rejected)
+    complete = None not in (csv_count, raw_count, stg_count, rejected, duplicates)
     matches = (
-        complete and csv_count == raw_count == stg_count + rejected
+        complete and duplicates >= 0 and csv_count == raw_count == stg_count + rejected + duplicates
         and raw_values is not None and not raw_values["расхождений"] and not raw_values["столбцов CSV вне raw"]
         and stg_values is not None and not stg_values["расхождений"]
-        and parsed.rows_bad_length == steps.get("read")
+        and parsed.rows_bad_length == steps.get("read", (None, None))[1]
     )
     return {
         "сервис": service, "таблица": table,
         "строк CSV после разбора": csv_count,
         "отброшено при чтении": parsed.rows_bad_length if parsed is not None else None,
         "строк raw": raw_count, "строк stg": stg_count,
+        "удалено точных дубликатов": duplicates,
         "отклонено на stage": rejected, "NULL в stg": stg_nulls,
         "выборка CSV и raw": raw_values, "выборка raw и stg": stg_values,
         "итог": "OK" if matches else "РАСХОЖДЕНИЕ" if complete else "НЕПОЛНАЯ СВЕРКА",

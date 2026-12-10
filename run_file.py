@@ -11,9 +11,9 @@ from psycopg.types.json import Jsonb
 from bb_load.schema import connect, ensure_schema
 from bb_load.registry import load_registry, sync_rules, load_rules
 from bb_load.reader import read_file
-from bb_load.loader import ensure_raw_table, copy_rows
+from bb_load.loader import ensure_raw_table, copy_rows, exact_duplicate_rows
 from bb_load.validator import structural_issues, build_checks, run_checks, validation_message
-from bb_load.stager import ensure_stg_table, stage_rows
+from bb_load.stager import ensure_stg_table, stage_message, stage_rows
 from orchestrator.db import mark_process_complete
 
 STEPS = [("read", 1), ("load", 2), ("validate", 3), ("stage", 4)]
@@ -73,24 +73,25 @@ def process(conn, pid, sids, table, entry, path):
     # ---- шаг 3: SQL-проверки содержимого ----
     start_step(conn, sids["validate"])
     try:
-        found = run_checks(conn, pid, build_checks(table, rules, res.header))
+        duplicates = exact_duplicate_rows(conn, table, pid, res.header)
+        found = run_checks(conn, pid, build_checks(table, rules, res.header, duplicates=duplicates))
         write_issues(conn, pid, sids["validate"], table, found)
-        message = validation_message(conn, pid, table, rules, res.header, found)
+        message = validation_message(conn, pid, table, rules, res.header, found, duplicates=duplicates)
     except Exception as e:
         conn.rollback()
         finish_step(conn, sids["validate"], f"ошибка проверки: {e}", status="ERROR")
         return
-    finish_step(conn, sids["validate"], message, read=len(res.rows))
+    finish_step(conn, sids["validate"], message, read=len(res.rows) - len(duplicates))
     # ---- шаг 4: раскладка в чистую таблицу stg_<таблица> ----
     start_step(conn, sids["stage"])
     try:
         ensure_stg_table(conn, table, rules)
-        ins, rej, tot = stage_rows(conn, table, pid, res.header, rules)
+        ins, rej, tot = stage_rows(conn, table, pid, res.header, rules, duplicates=duplicates)
     except Exception as e:
         conn.rollback()
         finish_step(conn, sids["stage"], f"ошибка раскладки: {e}", status="ERROR")
         return
-    finish_step(conn, sids["stage"], f"в stg_{table}: {ins}, отклонено: {rej}",
+    finish_step(conn, sids["stage"], stage_message(table, ins, rej, duplicates),
                 read=tot, loaded=ins, rejected=rej, status="WARNING" if rej else "OK")
 
 

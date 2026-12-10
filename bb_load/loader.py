@@ -6,6 +6,25 @@ def raw_name(table: str) -> str:
     return "raw_" + table
 
 
+def exact_duplicate_rows(conn, table, process_id, header):
+    """Номера повторов полных CSV-записей в нумерации raw."""
+    fields = sql.SQL(", ").join(sql.SQL('{} COLLATE "C"').format(sql.Identifier(col)) for col in header)
+    query = sql.SQL(
+        "SELECT row_num FROM (SELECT row_num, "
+        "row_number() OVER (PARTITION BY {} ORDER BY row_num) AS occurrence "
+        "FROM {} WHERE process_id = %s) AS source WHERE occurrence > 1"
+    ).format(fields, sql.Identifier(raw_name(table)))
+    return [row_num for row_num, in conn.execute(query, (str(process_id),))]
+
+
+def raw_source(table, duplicates=()):
+    raw = sql.Identifier(raw_name(table))
+    if not duplicates:
+        return raw
+    return sql.SQL("(SELECT * FROM {} WHERE NOT (row_num = ANY({})))").format(
+        raw, sql.Literal(duplicates))
+
+
 def ensure_raw_table(conn, table: str, header: list) -> None:
     raw = raw_name(table)
     with conn.cursor() as cur:

@@ -28,11 +28,11 @@ from psycopg import sql
 from pydantic import BaseModel
 
 from .config import load_env
-from .loader import copy_rows, ensure_raw_table, raw_name
+from .loader import copy_rows, ensure_raw_table, exact_duplicate_rows, raw_name
 from .reader import read_file
 from .registry import load_registry, sync_and_load_rules
 from .schema import connect, ensure_schema
-from .stager import ensure_stg_table, stage_rows, stg_name
+from .stager import ensure_stg_table, stage_message, stage_rows, stg_name
 from .validator import build_checks, run_checks, structural_issues, validation_message
 
 load_env()
@@ -132,10 +132,11 @@ def _step_validate(conn, cid, table, entry, rules, path) -> StepResult:
     res = read_file(str(path), entry["file_format"])
     if _rows_in_raw(conn, table, cid) == 0:
         raise HTTPException(409, "Нет данных этого процесса в raw: сначала выполните шаг load")
-    found = run_checks(conn, cid, build_checks(table, rules, res.header))
+    duplicates = exact_duplicate_rows(conn, table, cid, res.header)
+    found = run_checks(conn, cid, build_checks(table, rules, res.header, duplicates=duplicates))
     return StepResult(step="validate", status=_worst(found), issues=_issues(found),
-                      message=validation_message(conn, cid, table, rules, res.header, found),
-                      rows_read=len(res.rows))
+                      message=validation_message(conn, cid, table, rules, res.header, found, duplicates=duplicates),
+                      rows_read=len(res.rows) - len(duplicates))
 
 
 def _step_stage(conn, cid, table, entry, rules, path) -> StepResult:
@@ -145,9 +146,10 @@ def _step_stage(conn, cid, table, entry, rules, path) -> StepResult:
     ensure_stg_table(conn, table, rules)
     conn.execute(sql.SQL("DELETE FROM {} WHERE process_id = %s")
                  .format(sql.Identifier(stg_name(table))), (cid,))
-    inserted, rejected, total = stage_rows(conn, table, cid, res.header, rules)
+    duplicates = exact_duplicate_rows(conn, table, cid, res.header)
+    inserted, rejected, total = stage_rows(conn, table, cid, res.header, rules, duplicates=duplicates)
     return StepResult(step="stage", status="WARNING" if rejected else "OK",
-                      message=f"в {stg_name(table)}: {inserted}, отклонено: {rejected}",
+                      message=stage_message(table, inserted, rejected, duplicates),
                       rows_read=total, rows_loaded=inserted, rows_rejected=rejected)
 
 

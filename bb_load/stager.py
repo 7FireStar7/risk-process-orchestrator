@@ -8,7 +8,7 @@
   - при дубликатах уникального ключа остаётся первая строка, остальные отклоняются.
 """
 from psycopg import sql
-from .loader import raw_name
+from .loader import raw_source
 
 PG_TYPE = {"integer": "bigint", "number": "numeric", "text": "text"}
 TYPE_RX = {"integer": r"^-?\d+$", "number": r"^-?\d+(\.\d+)?$"}
@@ -70,7 +70,7 @@ def ensure_stg_table(conn, table: str, rules: list) -> None:
                     .format(sql.Identifier("ix_" + stg_name(table) + "_pid"), stg))
 
 
-def build_stage_sql(table: str, process_id: str, header: list, rules: list):
+def build_stage_sql(table: str, process_id: str, header: list, rules: list, *, duplicates=()):
     """Собирает INSERT ... SELECT. Возвращает SQL или None, если нет столбцов."""
     present = set(header)
     cols = [r for r in rules if r["mode"] == "VALUE"]
@@ -104,19 +104,24 @@ def build_stage_sql(table: str, process_id: str, header: list, rules: list):
         "WHERE {where}").format(
         stg=sql.Identifier(stg_name(table)),
         names=sql.SQL(", ").join(names), exprs=sql.SQL(", ").join(exprs),
-        extra=inner_extra, raw=sql.Identifier(raw_name(table)),
+        extra=inner_extra, raw=raw_source(table, duplicates),
         pid=sql.Literal(str(process_id)), where=where)
 
 
-def stage_rows(conn, table: str, process_id: str, header: list, rules: list):
+def stage_rows(conn, table: str, process_id: str, header: list, rules: list, *, duplicates=()):
     """Возвращает (загружено в stg, отклонено, всего в raw)."""
-    q = build_stage_sql(table, process_id, header, rules)
+    q = build_stage_sql(table, process_id, header, rules, duplicates=duplicates)
     with conn.cursor() as cur:
-        cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE process_id = {}").format(
-            sql.Identifier(raw_name(table)), sql.Literal(str(process_id))))
+        cur.execute(sql.SQL("SELECT count(*) FROM {} AS source WHERE process_id = %s").format(
+            raw_source(table, duplicates)), (str(process_id),))
         total = cur.fetchone()[0]
         inserted = 0
         if q is not None:
             cur.execute(q)
             inserted = cur.rowcount
     return inserted, total - inserted, total
+
+
+def stage_message(table, inserted, rejected, duplicates):
+    return (f"в {stg_name(table)}: {inserted}, отклонено: {rejected}; "
+            f"удалено точных дубликатов: {len(duplicates)}")
