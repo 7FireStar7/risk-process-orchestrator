@@ -1,7 +1,8 @@
 import unittest
+from unittest.mock import MagicMock
 
 from bb_load.reader import read_file
-from bb_load.validator import structural_issues
+from bb_load.validator import run_checks, structural_issues
 from tests.helpers import make_file, read_raw, registry, rules_of, write_raw
 
 
@@ -42,3 +43,27 @@ class StructuralTests(unittest.TestCase):
         _, issues = issues_for("olb_rtsclients", drop_presence)
         found = [i for i in issues if i[2] == "MISSING_COLUMN"]
         self.assertTrue(found and all(i[1] == "WARNING" for i in found))
+
+
+class FillThresholdTests(unittest.TestCase):
+    def test_only_empty_warnings_require_less_than_seventy_percent_fill(self):
+        cases = [
+            ("rare_blanks", "WARNING", "EMPTY", 4, 2140, False),
+            ("at_threshold", "WARNING", "EMPTY", 3, 10, False),
+            ("below_threshold", "WARNING", "EMPTY", 4, 10, True),
+            ("all_blank", "WARNING", "EMPTY", 1, 1, True),
+            ("no_matching_rows", "WARNING", "EMPTY_CONDITIONAL", 0, 0, False),
+            ("conditional_at_threshold", "WARNING", "EMPTY_CONDITIONAL", 3, 10, False),
+            ("conditional_below_threshold", "WARNING", "EMPTY_CONDITIONAL", 4, 10, True),
+            ("required", "ERROR", "EMPTY", 1, 2140, True),
+            ("required_conditionally", "ERROR", "EMPTY_CONDITIONAL", 1, 10, True),
+            ("invalid_date", "WARNING", "BAD_DATE_VALUE", 1, 2140, True),
+        ]
+        conn = MagicMock()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [(bad, total) for _, _, _, bad, total, _ in cases]
+        checks = [(column, severity, issue, "SELECT counts", {}) for column, severity, issue, _, _, _ in cases]
+
+        self.assertEqual(run_checks(conn, "process-id", checks), [
+            (column, severity, issue, bad, total) for column, severity, issue, bad, total, expected in cases if expected
+        ])

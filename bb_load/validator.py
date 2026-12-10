@@ -7,6 +7,7 @@ from .loader import raw_source
 from .stager import DATE_SPEC, TYPE_RX, valid_date
 
 DATE_RX = {fmt: pattern for fmt, (_, pattern) in DATE_SPEC.items()}
+MIN_FILLED_PERCENT = 70
 
 
 def _empty(col: str):
@@ -45,9 +46,10 @@ def build_checks(table: str, rules: list, header: list, *, duplicates=()) -> lis
         # 1. пустое значение (с условием required_when, если оно задано)
         rw = r.get("required_when")
         if rw and rw.get("column") in present:
-            q = sql.SQL("SELECT count(*) FILTER (WHERE {e} AND strpos(coalesce({cc}, ''), %(contains)s) > 0), "
-                        "count(*) FROM {t} AS source WHERE process_id = %(process_id)s").format(
-                e=_empty(col), cc=sql.Identifier(rw["column"]), t=raw)
+            q = sql.SQL("SELECT count(*) FILTER (WHERE {empty}), count(*) FROM {table} AS source "
+                        "WHERE process_id = %(process_id)s AND strpos(coalesce({column}, ''), %(contains)s) > 0").format(
+                empty=_empty(col), column=sql.Identifier(rw["column"]), table=raw,
+            )
             checks.append((col, sev, "EMPTY_CONDITIONAL", q, {"contains": rw["contains"]}))
         else:
             q = sql.SQL("SELECT count(*) FILTER (WHERE {e}), count(*) FROM {t} AS source "
@@ -87,8 +89,12 @@ def run_checks(conn, process_id: str, checks: list) -> list:
         for column, severity, issue, query, params in checks:
             cur.execute(query, {"process_id": str(process_id), **params})
             bad, total = cur.fetchone()
-            if bad:
-                found.append((column, severity, issue, bad, total))
+            if not bad:
+                continue
+            if severity == "WARNING" and issue in ("EMPTY", "EMPTY_CONDITIONAL"):
+                if (total - bad) * 100 >= total * MIN_FILLED_PERCENT:
+                    continue
+            found.append((column, severity, issue, bad, total))
     return found
 
 

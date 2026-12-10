@@ -20,7 +20,8 @@ class DemoFileTests(unittest.TestCase):
 
     def test_warning_variant_has_only_soft_blanks(self):
         soft = [c["name"] for c in self.entry["columns"] if c["severity"] == "WARNING"][:3]
-        self.assertTrue(all(empty(self.v["warning"], n) > 0 for n in soft))
+        rows = self.v["warning"]
+        self.assertTrue(all(empty(rows, name) * 100 > len(rows) * 30 for name in soft))
         for c in self.entry["columns"]:
             if c["severity"] == "ERROR":
                 self.assertEqual(empty(self.v["warning"], c["name"]), 0, c["name"])

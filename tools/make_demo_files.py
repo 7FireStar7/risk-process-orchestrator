@@ -65,7 +65,7 @@ def make_variants(entry: dict, n: int, seed: int):
     header, rows = build_rows(entry, n, seed)
     warn = [dict(r) for r in rows]
     soft = [c["name"] for c in entry["columns"] if c["severity"] == "WARNING" and not c.get("required_when")]
-    for k in range(0, n, 7):                        # каждая 7-я строка: пустые необязательные поля
+    for k in range(0, n, 3):                        # около трети строк с пустыми необязательными полями
         for name in soft[:3]:
             warn[k][name] = ""
     err = [dict(r) for r in rows]
