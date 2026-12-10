@@ -2,14 +2,11 @@
 from datetime import date
 
 from psycopg import sql
+
 from .loader import raw_source
-from .stager import DATE_SPEC
+from .stager import DATE_SPEC, TYPE_RX, valid_date
 
-# Значения, которые считаются «пусто» (в cbonds пустое пишется как None)
-NULL_MARKERS = ("", "None")
-
-TYPE_RX = {"integer": r"^-?\d+$", "number": r"^-?\d+(\.\d+)?$"}
-DATE_RX = {fmt: spec[1] for fmt, spec in DATE_SPEC.items()}   # те же форматы, что у раскладки
+DATE_RX = {fmt: pattern for fmt, (_, pattern) in DATE_SPEC.items()}
 
 
 def _empty(col: str):
@@ -48,28 +45,38 @@ def build_checks(table: str, rules: list, header: list, *, duplicates=()) -> lis
         # 1. пустое значение (с условием required_when, если оно задано)
         rw = r.get("required_when")
         if rw and rw.get("column") in present:
-            q = sql.SQL("SELECT count(*) FILTER (WHERE {e} AND strpos(coalesce({cc}, ''), %s) > 0), "
-                        "count(*) FROM {t} AS source WHERE process_id = %s").format(
+            q = sql.SQL("SELECT count(*) FILTER (WHERE {e} AND strpos(coalesce({cc}, ''), %(contains)s) > 0), "
+                        "count(*) FROM {t} AS source WHERE process_id = %(process_id)s").format(
                 e=_empty(col), cc=sql.Identifier(rw["column"]), t=raw)
-            checks.append((col, sev, "EMPTY_CONDITIONAL", q, ("{}", rw["contains"])))
+            checks.append((col, sev, "EMPTY_CONDITIONAL", q, {"contains": rw["contains"]}))
         else:
             q = sql.SQL("SELECT count(*) FILTER (WHERE {e}), count(*) FROM {t} AS source "
-                        "WHERE process_id = %s").format(e=_empty(col), t=raw)
-            checks.append((col, sev, "EMPTY", q, ()))
+                        "WHERE process_id = %(process_id)s").format(e=_empty(col), t=raw)
+            checks.append((col, sev, "EMPTY", q, {}))
         # 2. тип значения
-        rx = TYPE_RX.get(r["type"]) if r["type"] in TYPE_RX else DATE_RX.get(r["date_format"]) \
-            if r["type"] == "date" else None
-        if rx:
-            q = sql.SQL("SELECT count(*) FILTER (WHERE NOT ({e}) AND btrim({c}) !~ %s), count(*) "
-                        "FROM {t} AS source WHERE process_id = %s").format(e=_empty(col), c=c, t=raw)
-            issue = "NOT_NUMBER" if r["type"] in TYPE_RX else "BAD_DATE_FORMAT"
-            checks.append((col, sev, issue, q, (rx,)))
+        date_format = r["date_format"] if r["type"] == "date" else None
+        value = sql.SQL("btrim({})").format(c)
+        checked_value = sql.SQL('{} COLLATE "C"').format(value) if date_format else value
+        pattern = DATE_RX.get(date_format) if date_format else TYPE_RX.get(r["type"])
+        if pattern:
+            q = sql.SQL("SELECT count(*) FILTER (WHERE NOT ({empty}) AND {value} !~ %(pattern)s), "
+                        "count(*) FROM {table} AS source WHERE process_id = %(process_id)s").format(
+                empty=_empty(col), value=checked_value, table=raw,
+            )
+            issue = "BAD_DATE_FORMAT" if date_format else "NOT_NUMBER"
+            checks.append((col, sev, issue, q, {"pattern": pattern}))
+        if date_format in DATE_SPEC:
+            q = sql.SQL("""
+                SELECT count(*) FILTER (WHERE {value} ~ %(pattern)s AND NOT ({valid})), count(*)
+                FROM {table} AS source WHERE process_id = %(process_id)s
+            """).format(value=checked_value, valid=valid_date(value, date_format), table=raw)
+            checks.append((col, sev, "BAD_DATE_VALUE", q, {"pattern": pattern}))
         # 3. дубликаты ключа
         if r["unique"]:
-            q = sql.SQL("SELECT count(*), (SELECT count(*) FROM {t} AS source WHERE process_id = %s) FROM ("
-                        "SELECT {c} FROM {t} AS source WHERE process_id = %s AND NOT ({e}) "
+            q = sql.SQL("SELECT count(*), (SELECT count(*) FROM {t} AS source WHERE process_id = %(process_id)s) FROM ("
+                        "SELECT {c} FROM {t} AS source WHERE process_id = %(process_id)s AND NOT ({e}) "
                         "GROUP BY {c} HAVING count(*) > 1) d").format(t=raw, c=c, e=_empty(col))
-            checks.append((col, "ERROR", "DUPLICATE", q, ("PID_FIRST",)))
+            checks.append((col, "ERROR", "DUPLICATE", q, {}))
     return checks
 
 
@@ -77,19 +84,11 @@ def run_checks(conn, process_id: str, checks: list) -> list:
     """Выполняет проверки, возвращает только найденные проблемы."""
     found = []
     with conn.cursor() as cur:
-        for col, sev, issue, q, extra in checks:
-            if issue == "EMPTY_CONDITIONAL":
-                params = (extra[1], str(process_id))
-            elif issue == "DUPLICATE":
-                params = (str(process_id), str(process_id))
-            elif extra:
-                params = (extra[0], str(process_id))
-            else:
-                params = (str(process_id),)
-            cur.execute(q, params)
+        for column, severity, issue, query, params in checks:
+            cur.execute(query, {"process_id": str(process_id), **params})
             bad, total = cur.fetchone()
             if bad:
-                found.append((col, sev, issue, bad, total))
+                found.append((column, severity, issue, bad, total))
     return found
 
 
@@ -105,8 +104,8 @@ def _sentinel_predicate(rule, values):
     elif fmt == "YYYYMMDD":
         pattern = "%Y%m%d"
     prefixes = [date.fromisoformat(item).strftime(pattern) for item in values]
-    condition = sql.SQL("{value} ~ %s AND left({value}, %s) = ANY(%s)").format(value=value)
-    return condition, [DATE_RX[fmt], len(prefixes[0]), prefixes]
+    condition = sql.SQL("{valid} AND left({value}, %s) = ANY(%s)").format(valid=valid_date(value, fmt), value=value)
+    return condition, [len(prefixes[0]), prefixes]
 
 
 def validation_message(conn, process_id, table, rules, header, found, *, duplicates=()):

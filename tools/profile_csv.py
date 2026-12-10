@@ -10,8 +10,6 @@
 Работает без базы данных и без сторонних библиотек, кроме PyYAML.
 """
 import argparse
-import csv
-import io
 import re
 import sys
 from collections import Counter

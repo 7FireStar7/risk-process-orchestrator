@@ -5,7 +5,7 @@
 """
 import argparse
 import sys
-import psycopg
+
 from psycopg.types.json import Jsonb
 
 from bb_load.schema import connect, ensure_schema
@@ -54,9 +54,9 @@ def process(conn, pid, sids, table, entry, path):
     rules = load_rules(conn, table)
     issues = structural_issues(rules, res)
     write_issues(conn, pid, sids["read"], table, issues)
-    st = finish_step(conn, sids["read"],
-                     f"режим: {res.mode}, строк данных: {len(res.rows)}, пустых строк пропущено: {res.lines_blank}",
-                     read=len(res.rows) + res.rows_bad_length, rejected=res.rows_bad_length)
+    finish_step(conn, sids["read"],
+                f"режим: {res.mode}, строк данных: {len(res.rows)}, пустых строк пропущено: {res.lines_blank}",
+                read=len(res.rows) + res.rows_bad_length, rejected=res.rows_bad_length)
     blocking = any(i[2] == "NO_DATA" or (i[2] == "MISSING_COLUMN" and i[1] == "ERROR") for i in issues)
     if blocking:
         return
