@@ -41,7 +41,7 @@
     <thead><tr><th>Серьёзность</th><th>Сервис</th><th>Таблица</th><th>Шаг</th><th>Столбец</th><th>Тип</th><th>Строк</th></tr></thead>
     <tbody>{% for severity, step, column, kind, bad, total, table, service in issues %}
       <tr><td>{{ badge(severity) }}</td><td>{{ service_label(service) or '—' }}</td><td class='mono'>{{ table or '—' }}</td><td>{{ step or '—' }}</td>
-        <td><code>{{ column or '—' }}</code></td><td>{{ kind }}</td><td class="nowrap">{% if bad is not none %}{{ bad }} из {{ total }}{% else %}—{% endif %}</td></tr>
+        <td><code>{{ column or '—' }}</code></td><td>{{ kind }}</td><td class="nowrap">{{ fmt_issue_rows(kind, bad, total) }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
 </section>

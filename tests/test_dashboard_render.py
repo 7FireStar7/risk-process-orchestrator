@@ -47,6 +47,17 @@ class RenderTests(unittest.TestCase):
         steps = [(1, "bb_load", "read", "OK", 10, 5, None, 0, "m", None)]
         self.assertIn("f.csv", dash.render_run((proc, steps, [])))
 
+    def test_run_page_shows_missing_share_for_empty_issues(self):
+        proc = (PID, "WARNING", NOW, NOW, NOW, {})
+        rows = [("EMPTY", 6889, 15726), ("EMPTY_CONDITIONAL", 4, 10), ("NOT_NUMBER", 1, 5), ("EMPTY", 0, 0)]
+        issues = [("WARNING", "validate", "col", kind, bad, total, "trades", "bi_load")
+                  for kind, bad, total in rows]
+
+        page = dash.render_run((proc, [], issues))
+
+        for expected in ("6889 из 15726 (43,8%)", "4 из 10 (40,0%)", "1 из 5", "0 из 0"):
+            self.assertIn(f'<td class="nowrap">{expected}</td>', page)
+
     def test_shared_source_shows_each_service_but_lists_one_file(self):
         table = "cbonds_tradings_stocks"
         filename = f"{table}_example.csv"

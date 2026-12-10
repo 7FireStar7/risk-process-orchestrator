@@ -124,6 +124,18 @@ def fmt_ms(ms):
     return f"{ms} мс" if ms < 1000 else f"{ms / 1000:.2f} с"
 
 
+def fmt_issue_rows(kind, bad, total):
+    if bad is None:
+        return "—"
+    if total is None:
+        return str(bad)
+    count = f"{bad} из {total}"
+    if kind in ("EMPTY", "EMPTY_CONDITIONAL") and total > 0:
+        percent = f"{bad / total:.1%}".replace(".", ",")
+        return f"{count} ({percent})"
+    return count
+
+
 def short_tables(names):
     if not names:
         return "—"
@@ -132,7 +144,7 @@ def short_tables(names):
 
 
 templates.globals.update(status_class=STATUS_CLASS, service_label=service_label,
-                         fmt_dt=fmt_dt, fmt_ms=fmt_ms, short_tables=short_tables,
+                         fmt_dt=fmt_dt, fmt_ms=fmt_ms, fmt_issue_rows=fmt_issue_rows, short_tables=short_tables,
                          style_version=sha256((FRONTEND / "static" / "dashboard.css").read_bytes()).hexdigest()[:12],
                          script_version=sha256((FRONTEND / "static" / "dashboard.js").read_bytes()).hexdigest()[:12])
 
