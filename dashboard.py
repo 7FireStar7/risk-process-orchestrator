@@ -8,6 +8,7 @@
 """
 import os
 import uuid
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -131,7 +132,9 @@ def short_tables(names):
 
 
 templates.globals.update(status_class=STATUS_CLASS, service_label=service_label,
-                         fmt_dt=fmt_dt, fmt_ms=fmt_ms, short_tables=short_tables)
+                         fmt_dt=fmt_dt, fmt_ms=fmt_ms, short_tables=short_tables,
+                         style_version=sha256((FRONTEND / "static" / "dashboard.css").read_bytes()).hexdigest()[:12],
+                         script_version=sha256((FRONTEND / "static" / "dashboard.js").read_bytes()).hexdigest()[:12])
 
 
 def render_message(title, message):
@@ -141,7 +144,7 @@ def render_message(title, message):
 def render_index(runs, state, demo_mode, *, run_total, services=None, patterns=None):
     return templates.get_template("index.html").render(
         title="Журнал запусков", runs=runs, state=state, demo_mode=demo_mode,
-        run_total=run_total, services=services, patterns=patterns or {}, refresh="smart",
+        run_total=run_total, services=services, patterns=patterns or {},
         export_available=services is not None)
 
 
@@ -169,7 +172,7 @@ def render_run(data, *, export_available=False):
     return templates.get_template("run.html").render(
         title="Запуск " + str(pid)[:8], pid=pid, status=status, created=created,
         files=files, job_count=len(jobs), groups=groups, issues=issues,
-        refresh="active" if active else None, export_available=export_available,
+        active=active, export_available=export_available,
         report_ready=run_report_ready(data))
 
 

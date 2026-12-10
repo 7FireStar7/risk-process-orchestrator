@@ -67,7 +67,7 @@ th { background: #25333d; font-size: 13px; color: #c0cdd4; white-space: nowrap; 
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #222f38; }
 .muted { color: var(--muted); }
-.nowrap, .badge, .step-name { white-space: nowrap; }
+.nowrap, .badge { white-space: nowrap; }
 code, .mono { font-family: Consolas, monospace; font-size: .9em; }
 .badge { display: inline-block; border-radius: 5px; padding: 2px 8px; font-size: 12px; line-height: 1.6; font-weight: 700; background: #34434d; color: #d2dee4; }
 .badge.ok { background: #254d3f; color: #b2ebce; }
@@ -88,8 +88,18 @@ code, .mono { font-family: Consolas, monospace; font-size: .9em; }
 .job { margin-bottom: 13px; }
 .job-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 7px; }
 .job-head code { overflow-wrap: anywhere; }
+.step-table { table-layout: fixed; min-width: 850px; }
+.step-table .step-column { width: 124px; }
+.step-table .status-column { width: 126px; }
+.step-table .time-column { width: 110px; }
+.step-table .count-column { width: 108px; }
+.step-table :is(th, td):nth-child(n+3):nth-child(-n+6) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.step-table td:last-child, .step-name { overflow-wrap: anywhere; }
 .step-name { font-weight: 650; }
-.step-name span { display: inline-block; min-width: 2ch; color: var(--muted); font-weight: 400; }
+.step-number { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
 .notice p { margin-top: 12px; white-space: pre-line; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .shell { width: calc(100% - 28px); }

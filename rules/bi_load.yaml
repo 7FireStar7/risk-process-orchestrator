@@ -360,6 +360,7 @@ tables:
     draft: true
   calypso_live_trades:
     source: calypso
+    compare_keys: [trade_id]
     file_format:
       delimiter: ;
       encoding: utf-8

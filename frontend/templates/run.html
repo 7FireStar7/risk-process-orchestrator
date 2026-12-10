@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components.html" import badge %}
 {% block content %}
-<div class="run-content">
+<div class="run-content" data-active="{{ 'true' if active else 'false' }}">
 <a class="back" href="/">← Все запуски</a>
 <section class="run-head">
   <div class="section-head">
@@ -18,6 +18,22 @@
     <div><dt>Файлы</dt><dd>{{ files|join(', ') or '—' }}</dd></div>
   </dl>
 </section>
+{% if export_available %}
+<section class="issues" aria-labelledby="key-conflicts-title">
+  <div class="section-head"><h2 id="key-conflicts-title">Совпадающие ключи, разные строки</h2></div>
+  {% if report_ready %}
+  <div data-key-conflicts="/run/{{ pid }}/key-conflicts" aria-live="polite">
+    <p class="empty">
+      <span data-conflict-message>Сравниваем записи с одинаковым ключом…</span>
+      <button type="button" class="export-link" data-conflict-retry hidden>Повторить</button>
+      <a href="/run/{{ pid }}/key-conflicts" target="_blank" rel="noopener" data-native-navigation>Открыть сводку отдельно</a>
+    </p>
+  </div>
+  {% else %}
+  <p class="empty">Сравнение доступно после завершения обработки.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% if issues %}
 <section class="issues">
   <div class="section-head"><h2>Найденные проблемы: {{ issues|length }}</h2></div>
@@ -31,18 +47,34 @@
 </section>
 {% endif %}
 <section class="steps">
-  <div class="section-head"><h2>Ход обработки</h2>{% if refresh %}<span class="muted">Шаги обновляются автоматически</span>{% endif %}</div>
+  <div class="section-head">
+    <h2>Ход обработки</h2>
+    {% if active %}<span class="muted">Шаги обновляются автоматически</span>{% endif %}
+  </div>
   {% for (service, table), rows in groups.items() %}
   <article class="job">
     <div class="job-head"><h3>{{ service_label(service) }}</h3>{% if table %}<code>{{ table }}</code>{% endif %}</div>
-    <div class="scroll" tabindex="0" role="region" aria-label="Шаги: {{ service_label(service) }}"><table>
-      <thead><tr><th>Шаг</th><th>Статус</th><th>Время</th><th>Прочитано</th><th>Загружено</th><th>Отклонено</th><th>Сообщение</th></tr></thead>
-      <tbody>{% for number, step_service, step, step_status, ms, read, loaded, rejected, message, step_table in rows %}
-        <tr><td class="step-name"><span>{{ number }}</span> {{ step }}</td><td>{{ badge(step_status) }}</td>
-          <td class="nowrap">{{ fmt_ms(ms) }}</td><td>{{ read if read is not none else '—' }}</td>
-          <td>{{ loaded if loaded is not none else '—' }}</td><td>{{ rejected if rejected is not none else '—' }}</td>
-          <td class="muted">{{ message or '—' }}</td></tr>
-      {% endfor %}</tbody>
+    <div class="scroll" tabindex="0" role="region" aria-label="Шаги: {{ service_label(service) }}"><table class="step-table">
+      <colgroup>
+        <col class="step-column"><col class="status-column"><col class="time-column">
+        <col class="count-column" span="3"><col>
+      </colgroup>
+      <thead>
+        <tr><th>Шаг</th><th>Статус</th><th>Время</th><th>Прочитано</th><th>Загружено</th><th>Отклонено</th><th>Сообщение</th></tr>
+      </thead>
+      <tbody>
+      {% for number, _, step, step_status, ms, read, loaded, rejected, message, _ in rows %}
+        <tr>
+          <td class="step-name"><span class="step-number">{{ number }}</span>&nbsp;{{ step }}</td>
+          <td>{{ badge(step_status) }}</td>
+          <td class="nowrap">{{ fmt_ms(ms) }}</td>
+          <td>{{ read if read is not none else '—' }}</td>
+          <td>{{ loaded if loaded is not none else '—' }}</td>
+          <td>{{ rejected if rejected is not none else '—' }}</td>
+          <td class="muted">{{ message or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
     </table></div>
   </article>
   {% else %}<p class="empty">Шаги пока не записаны.</p>{% endfor %}

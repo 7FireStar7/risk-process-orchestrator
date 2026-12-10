@@ -1,0 +1,21 @@
+<div class="key-conflict-results">
+  {% for service, table, key, groups, columns in conflicts %}
+  <article class="job">
+    <div class="job-head">
+      <h3><code>{{ table }}</code></h3>
+      <span>{{ service_label(service) }}</span>
+      <span class="muted">Ключ <code>{{ key }}</code>. Групп с различиями: {{ groups }}</span>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Различия по ключу {{ key }} в {{ table }}">
+      <table>
+        <thead><tr><th>Столбец</th><th>Групп с различиями</th></tr></thead>
+        <tbody>
+          {% for column, count in columns %}<tr><td><code>{{ column }}</code></td><td>{{ count }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </article>
+  {% else %}
+  <p class="empty">{{ 'По проверенным ключам различий не найдено.' if checked else 'Для загруженных таблиц нет настроенных ключей для сравнения.' }}</p>
+  {% endfor %}
+</div>

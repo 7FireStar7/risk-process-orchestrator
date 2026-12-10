@@ -7,6 +7,8 @@ process_id, вызывает сервисы по порядку из processes.y
 import re
 import shutil
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
@@ -20,6 +22,7 @@ import dashboard as dash
 from bb_load.config import db_conninfo, load_env
 from .db import create_process, mark_process_complete
 from .excel_reports import XLSX_MIME, export_journal, export_run
+from .key_conflicts import summarize_key_conflicts
 from .pipeline import run_pipeline
 from .routing import load_config, match_files, patterns_of, problem_text, service_url
 
@@ -41,14 +44,17 @@ def _safe_name(upload: UploadFile) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", Path(upload.filename or "file.csv").name)
 
 
-def _services_status(config) -> dict:
-    status = {}
-    for name, svc in config["services"].items():
+def _services_status(services) -> dict:
+    def probe(item):
+        name, service = item
         try:
-            status[name] = httpx.get(service_url(svc) + "/health", timeout=2).status_code == 200
-        except Exception:
-            status[name] = False
-    return status
+            available = httpx.get(service_url(service) + "/health", timeout=0.75).status_code == 200
+        except (httpx.HTTPError, httpx.InvalidURL):
+            available = False
+        return name, available
+
+    with ThreadPoolExecutor() as pool:
+        return dict(pool.map(probe, services.items()))
 
 
 def _start(files, background: BackgroundTasks, service: str | None = None, *, from_folder: bool = False) -> str:
@@ -60,15 +66,15 @@ def _start(files, background: BackgroundTasks, service: str | None = None, *, fr
             raise ValueError("Неизвестный сервис")
         config = {**config, "services": {service: selected}}
     uploads = {}
-    for f in files:
-        name = _safe_name(f)
+    for upload in files:
+        name = _safe_name(upload)
         if from_folder and not name.lower().endswith(".csv"):
             continue
         if name in uploads:
             if from_folder:
                 continue
             raise ValueError(f"Файл {name} выбран дважды")
-        uploads[name] = f
+        uploads[name] = upload
     names = sorted(uploads, key=str.casefold) if from_folder else list(uploads)
     jobs, unmatched, ambiguous = match_files(config, names, keep_first=from_folder)
     if from_folder:
@@ -77,6 +83,11 @@ def _start(files, background: BackgroundTasks, service: str | None = None, *, fr
         unmatched = []
     if unmatched or ambiguous or not jobs:
         raise ValueError("\n".join(problem_text(config, unmatched, ambiguous)) or "Файлы не выбраны")
+    required_services = {job["service"]: config["services"][job["service"]] for job in jobs}
+    availability = _services_status(required_services)
+    unavailable = [dash.service_label(name) for name, ready in availability.items() if not ready]
+    if unavailable:
+        raise HTTPException(503, f"Запуск не создан. Нет связи с сервисами: {', '.join(unavailable)}.")
     with psycopg.connect(db_conninfo()) as conn:
         pid = create_process(conn, jobs)
     INCOMING.mkdir(exist_ok=True)
@@ -110,7 +121,7 @@ def _uuid_or_404(value: str) -> str:
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def index():
     config = load_config()
-    status = _services_status(config)
+    status = _services_status(config["services"])
     with psycopg.connect(db_conninfo()) as conn:
         runs, state = dash.fetch_runs(conn), dash.fetch_state(conn)
         run_total = dash.count_runs(conn)
@@ -131,6 +142,8 @@ def launch(
         pid = _start(files, background, service)
     except ValueError as e:
         return HTMLResponse(dash.render_message("Запуск не создан", str(e)), status_code=400)
+    except HTTPException as e:
+        return HTMLResponse(dash.render_message("Сервис недоступен", e.detail), status_code=e.status_code)
     return RedirectResponse(f"/run/{pid}", status_code=303)
 
 
@@ -171,6 +184,29 @@ def run_page(process_id: str):
     return dash.render_run(data, export_available=True)
 
 
+@lru_cache(maxsize=128)
+def _completed_key_conflicts(pid):
+    with psycopg.connect(db_conninfo()) as conn:
+        conn.execute("SET TRANSACTION READ ONLY")
+        conn.execute("SET LOCAL statement_timeout = '8s'")
+        data = dash.fetch_run(conn, pid)
+        if not data:
+            raise HTTPException(404, "Запуск не найден")
+        if not dash.run_report_ready(data):
+            raise HTTPException(409, "Сравнение доступно после завершения обработки")
+        return summarize_key_conflicts(conn, data)
+
+
+@app.get("/run/{process_id}/key-conflicts", response_class=HTMLResponse, include_in_schema=False)
+def run_key_conflicts(process_id: str):
+    pid = _uuid_or_404(process_id)
+    try:
+        conflicts, checked = _completed_key_conflicts(pid)
+    except psycopg.errors.QueryCanceled as error:
+        raise HTTPException(503, "Сравнение заняло слишком много времени. Обновите карточку.") from error
+    return dash.templates.get_template("key_conflicts.html").render(conflicts=conflicts, checked=checked)
+
+
 @app.get("/run/{process_id}/report.xlsx", include_in_schema=False)
 def run_excel(process_id: str):
     pid = _uuid_or_404(process_id)
@@ -202,7 +238,7 @@ def reset():
 @app.get("/health", summary="Проверка, что оркестратор и сервисы работают")
 def health():
     config = load_config()
-    return {"status": "ok", "service": "orchestrator", "services": _services_status(config)}
+    return {"status": "ok", "service": "orchestrator", "services": _services_status(config["services"])}
 
 
 @app.get("/api/config", summary="Какие сервисы, шаги и шаблоны имён файлов настроены")

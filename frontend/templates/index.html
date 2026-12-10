@@ -28,7 +28,7 @@
   <aside class="connections" aria-label="Доступность сервисов">
     <h2>Сервисы</h2>
     <ul class="service-list">{% for service, available in services.items() %}
-      <li class="service-state {{ 'online' if available else 'offline' }}">
+      <li class="service-state {{ 'online' if available else 'offline' }}" data-service="{{ service }}">
         <strong>{{ service_label(service) }}</strong>
         <span class="service-status">{{ 'Активен' if available else 'Недоступен' }}</span>
       </li>
