@@ -12,11 +12,16 @@
     {% endif %}
   </div>
   <dl class="run-meta">
-    <div><dt>process_id</dt><dd><code>{{ pid }}</code></dd></div>
-    <div><dt>Создан</dt><dd>{{ fmt_dt(created) }}</dd></div>
-    <div><dt>Заданий</dt><dd>{{ job_count or '—' }}</dd></div>
-    <div><dt>Файлы</dt><dd>{{ files|join(', ') or '—' }}</dd></div>
+    <div><dt>ID запуска</dt><dd><code>{{ pid }}</code></dd></div>
+    <div><dt>Создан</dt><dd class="tabular">{{ fmt_dt(created) }}</dd></div>
+    <div><dt>Заданий</dt><dd class="tabular">{{ job_count }}</dd></div>
   </dl>
+  {% if files %}
+  <details class="run-files" data-disclosure="run-files">
+    <summary>Файлы <span class="muted">({{ files|length }})</span></summary>
+    <ul>{% for file in files %}<li><code>{{ file }}</code></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
 </section>
 {% if export_available %}
 <section class="issues" aria-labelledby="key-conflicts-title">
@@ -38,7 +43,7 @@
 <section class="issues">
   <div class="section-head"><h2>Найденные проблемы: {{ issues|length }}</h2></div>
   <div class="scroll" tabindex="0" role="region" aria-label="Таблица найденных проблем"><table>
-    <thead><tr><th>Серьёзность</th><th>Сервис</th><th>Таблица</th><th>Шаг</th><th>Столбец</th><th>Тип</th><th>Строк</th></tr></thead>
+    <thead><tr><th>Серьёзность</th><th>Сервис</th><th>Таблица</th><th>Шаг</th><th>Столбец</th><th>Тип</th><th class="numeric">Строк</th></tr></thead>
     <tbody>{% for issue in issues %}
       {% set severity, step, column, kind, bad, total, table, service = issue[:8] %}
       {% set lines = issue[8] if issue|length > 8 else none %}

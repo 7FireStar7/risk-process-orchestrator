@@ -77,7 +77,7 @@ class RenderTests(unittest.TestCase):
 
         page = dash.render_run((proc, [], issues))
 
-        self.assertIn("<dt>Заданий</dt><dd>2</dd>", page)
+        self.assertIn('<dt>Заданий</dt><dd class="tabular">2</dd>', page)
         self.assertEqual(page.count(filename), 1)
         self.assertIn("Найденные проблемы: 2", page)
         for label in ("Брокерский бизнес", "Раскладка по торговой книге"):

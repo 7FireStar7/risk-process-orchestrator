@@ -131,6 +131,7 @@ if (folderForm && folder) {
   const serviceRows = Array.from(dashboard.querySelectorAll(".service-state[data-service]"));
   const availability = new Map(serviceRows.map(row => [row.dataset.service, row.classList.contains("online")]));
   const info = document.querySelector("#folder-info");
+  const help = document.querySelector("#launch-help");
   const result = folderForm.querySelector(".launch-result");
   let csvFiles = [];
   let submitting = false;
@@ -141,6 +142,12 @@ if (folderForm && folder) {
       button.disabled = submitting || csvFiles.length === 0 || !online;
       button.title = online ? "" : "Сервис недоступен";
     });
+    const message = submitting ? "Отправляем файлы…"
+      : !folder.files.length ? "Выберите папку, чтобы запустить сервис"
+      : !csvFiles.length ? "В выбранной папке нет CSV"
+      : !serviceRows.some(row => availability.get(row.dataset.service)) ? "Сервисы недоступны" : "";
+    if (help.textContent !== message) help.textContent = message;
+    help.hidden = !message;
   }
   async function updateAvailability() {
     if (healthPending || document.hidden || dashboard.hidden) return;

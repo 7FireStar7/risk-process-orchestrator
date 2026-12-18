@@ -8,9 +8,9 @@
     </div>
     <div class="scroll" tabindex="0" role="region" aria-label="Различия по ключу {{ key }} в {{ table }}">
       <table>
-        <thead><tr><th>Столбец</th><th>Групп с различиями</th></tr></thead>
+        <thead><tr><th>Столбец</th><th class="numeric">Групп с различиями</th></tr></thead>
         <tbody>
-          {% for column, count in columns %}<tr><td><code>{{ column }}</code></td><td>{{ count }}</td></tr>{% endfor %}
+          {% for column, count in columns %}<tr><td><code>{{ column }}</code></td><td class="numeric">{{ count }}</td></tr>{% endfor %}
         </tbody>
       </table>
     </div>

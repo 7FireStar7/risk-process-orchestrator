@@ -4,17 +4,18 @@
 <section class="launch" aria-labelledby="launch-title">
   <div class="launch-main">
     <h1 id="launch-title">Новая раскладка</h1>
-    <p>Выберите папку, затем запустите нужный сервис. Подходящие CSV обработаются одним запуском.</p>
+    <p>Выберите папку с исходными файлами. Сервис обработает подходящие CSV за один запуск.</p>
     <form method="post" action="/launch-folder" enctype="multipart/form-data" id="folder-launch">
       <label for="folder">Папка с CSV</label>
       <input type="file" id="folder" webkitdirectory multiple required aria-describedby="folder-info">
       <small id="folder-info" aria-live="polite"></small>
-      <p class="launch-result" role="status" hidden></p>
-      <div class="actions">
+      <div class="actions" role="group" aria-label="Запустить сервис" aria-describedby="launch-help">
         {% for service in services %}
-        <button type="submit" name="service" value="{{ service }}" disabled>Запустить: {{ service_label(service) }}</button>
+        <button type="submit" name="service" value="{{ service }}" aria-label="Запустить: {{ service_label(service) }}" disabled>{{ service_label(service) }}</button>
         {% endfor %}
       </div>
+      <small id="launch-help">Выберите папку, чтобы запустить сервис</small>
+      <p class="launch-result" role="status" hidden></p>
     </form>
     <details class="manual-launch">
       <summary>Выбрать отдельные CSV</summary>
