@@ -4,6 +4,7 @@ from pathlib import Path
 
 from psycopg import sql
 
+from bb_load.loader import SOURCE_LINE_COLUMN
 from bb_load.registry import load_registry
 
 
@@ -18,14 +19,14 @@ def _column_differences(conn, process_id, relation, key):
         ), differing_fields AS MATERIALIZED (
             SELECT v.key_value, f.key AS column_name
             FROM (SELECT row_data, key_value FROM ranked WHERE group_size > 1) AS v
-            CROSS JOIN LATERAL jsonb_each(to_jsonb(v.row_data) - 'process_id' - 'row_num') AS f
+            CROSS JOIN LATERAL jsonb_each(to_jsonb(v.row_data) - 'process_id' - 'row_num' - %(source_line)s) AS f
             GROUP BY v.key_value, f.key HAVING count(DISTINCT f.value) > 1
         )
         SELECT (SELECT count(DISTINCT key_value) FROM differing_fields),
                coalesce(jsonb_agg(jsonb_build_array(column_name, n) ORDER BY n DESC, column_name), '[]')
         FROM (SELECT column_name, count(*) AS n FROM differing_fields GROUP BY column_name) grouped
     """).format(key=sql.Identifier(key), relation=relation)
-    return conn.execute(query, {"pid": process_id}).fetchone()
+    return conn.execute(query, {"pid": process_id, "source_line": SOURCE_LINE_COLUMN}).fetchone()
 
 
 def summarize_key_conflicts(conn, data):

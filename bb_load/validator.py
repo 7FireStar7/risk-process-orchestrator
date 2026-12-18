@@ -1,13 +1,24 @@
 """Проверка содержимого сырой таблицы SQL-запросами по правилам validation_rule."""
 from datetime import date
+from typing import NamedTuple
 
 from psycopg import sql
 
-from .loader import raw_source
+from .loader import SOURCE_LINE_COLUMN, raw_source
+from .reader import ISSUE_LINE_LIMIT
 from .stager import DATE_SPEC, TYPE_RX, valid_date
 
 DATE_RX = {fmt: pattern for fmt, (_, pattern) in DATE_SPEC.items()}
 MIN_FILLED_PERCENT = 70
+
+
+class Finding(NamedTuple):
+    column: str | None
+    severity: str
+    issue_type: str
+    rows_bad: int | None
+    rows_total: int | None
+    source_lines: list[int] | None = None
 
 
 def _empty(col: str):
@@ -15,29 +26,42 @@ def _empty(col: str):
 
 
 def structural_issues(rules: list, res) -> list:
-    """Проблемы структуры файла: (столбец, серьёзность, тип, плохих, всего)."""
+    """Проблемы структуры файла и номера строк, если запись можно определить."""
     out, header = [], set(res.header)
     known = {r["column"] for r in rules}
     total = len(res.rows) + res.rows_bad_length
     for r in rules:
         if r["column"] not in header:
             sev = r["severity"] if r["mode"] == "VALUE" else "WARNING"
-            out.append((r["column"], sev, "MISSING_COLUMN", None, None))
+            out.append(Finding(r["column"], sev, "MISSING_COLUMN", None, None))
     for h in res.header:
         if h not in known:
-            out.append((h, "WARNING", "UNEXPECTED_COLUMN", None, None))
+            out.append(Finding(h, "WARNING", "UNEXPECTED_COLUMN", None, None))
     if res.rows_bad_length:
-        out.append((None, "ERROR", "BAD_ROW_LENGTH", res.rows_bad_length, total))
+        out.append(Finding(None, "ERROR", "BAD_ROW_LENGTH", res.rows_bad_length, total, res.bad_length_lines))
     if res.stray_quotes:
-        out.append((None, "WARNING", "STRAY_QUOTE", res.stray_quotes, total))
+        out.append(Finding(None, "WARNING", "STRAY_QUOTE", res.stray_quotes, total, res.stray_quote_lines))
     if not res.rows:
-        out.append((None, "ERROR", "NO_DATA", None, 0))
+        out.append(Finding(None, "ERROR", "NO_DATA", None, 0))
     return out
 
 
+def _sample_query(source, condition):
+    line = sql.Identifier(SOURCE_LINE_COLUMN)
+    return sql.SQL("SELECT {line} {source} AND {line} IS NOT NULL AND ({condition}) "
+                   "ORDER BY {line} LIMIT {limit}").format(
+        line=line, source=source, condition=condition, limit=sql.Literal(ISSUE_LINE_LIMIT))
+
+
 def build_checks(table: str, rules: list, header: list, *, duplicates=()) -> list:
-    """Список проверок: (столбец, серьёзность, тип проблемы, запрос, параметры)."""
+    """Готовит подсчёт ошибок и выборку исходных строк по одному условию."""
     raw, present, checks = raw_source(table, duplicates), set(header), []
+    all_rows = sql.SQL("FROM {} AS source WHERE process_id = %(process_id)s").format(raw)
+
+    def add(column, severity, issue, condition, params, *, source=all_rows):
+        counts = sql.SQL("SELECT count(*) FILTER (WHERE {}), count(*) {}").format(condition, source)
+        checks.append((column, severity, issue, counts, params, _sample_query(source, condition)))
+
     for r in rules:
         col, sev = r["column"], r["severity"]
         if r["mode"] != "VALUE" or col not in present:
@@ -46,39 +70,31 @@ def build_checks(table: str, rules: list, header: list, *, duplicates=()) -> lis
         # 1. пустое значение (с условием required_when, если оно задано)
         rw = r.get("required_when")
         if rw and rw.get("column") in present:
-            q = sql.SQL("SELECT count(*) FILTER (WHERE {empty}), count(*) FROM {table} AS source "
-                        "WHERE process_id = %(process_id)s AND strpos(coalesce({column}, ''), %(contains)s) > 0").format(
-                empty=_empty(col), column=sql.Identifier(rw["column"]), table=raw,
-            )
-            checks.append((col, sev, "EMPTY_CONDITIONAL", q, {"contains": rw["contains"]}))
+            source = sql.SQL("{} AND strpos(coalesce({}, ''), %(contains)s) > 0").format(
+                all_rows, sql.Identifier(rw["column"]))
+            add(col, sev, "EMPTY_CONDITIONAL", _empty(col), {"contains": rw["contains"]}, source=source)
         else:
-            q = sql.SQL("SELECT count(*) FILTER (WHERE {e}), count(*) FROM {t} AS source "
-                        "WHERE process_id = %(process_id)s").format(e=_empty(col), t=raw)
-            checks.append((col, sev, "EMPTY", q, {}))
+            add(col, sev, "EMPTY", _empty(col), {})
         # 2. тип значения
         date_format = r["date_format"] if r["type"] == "date" else None
         value = sql.SQL("btrim({})").format(c)
         checked_value = sql.SQL('{} COLLATE "C"').format(value) if date_format else value
         pattern = DATE_RX.get(date_format) if date_format else TYPE_RX.get(r["type"])
         if pattern:
-            q = sql.SQL("SELECT count(*) FILTER (WHERE NOT ({empty}) AND {value} !~ %(pattern)s), "
-                        "count(*) FROM {table} AS source WHERE process_id = %(process_id)s").format(
-                empty=_empty(col), value=checked_value, table=raw,
-            )
+            condition = sql.SQL("NOT ({}) AND {} !~ %(pattern)s").format(_empty(col), checked_value)
             issue = "BAD_DATE_FORMAT" if date_format else "NOT_NUMBER"
-            checks.append((col, sev, issue, q, {"pattern": pattern}))
+            add(col, sev, issue, condition, {"pattern": pattern})
         if date_format in DATE_SPEC:
-            q = sql.SQL("""
-                SELECT count(*) FILTER (WHERE {value} ~ %(pattern)s AND NOT ({valid})), count(*)
-                FROM {table} AS source WHERE process_id = %(process_id)s
-            """).format(value=checked_value, valid=valid_date(value, date_format), table=raw)
-            checks.append((col, sev, "BAD_DATE_VALUE", q, {"pattern": pattern}))
+            condition = sql.SQL("{} ~ %(pattern)s AND NOT ({})").format(
+                checked_value, valid_date(value, date_format))
+            add(col, sev, "BAD_DATE_VALUE", condition, {"pattern": pattern})
         # 3. дубликаты ключа
         if r["unique"]:
-            q = sql.SQL("SELECT count(*), (SELECT count(*) FROM {t} AS source WHERE process_id = %(process_id)s) FROM ("
-                        "SELECT {c} FROM {t} AS source WHERE process_id = %(process_id)s AND NOT ({e}) "
-                        "GROUP BY {c} HAVING count(*) > 1) d").format(t=raw, c=c, e=_empty(col))
-            checks.append((col, "ERROR", "DUPLICATE", q, {}))
+            keys = sql.SQL("SELECT {c} {source} AND NOT ({empty}) GROUP BY {c} HAVING count(*) > 1").format(
+                c=c, source=all_rows, empty=_empty(col))
+            counts = sql.SQL("SELECT count(*), (SELECT count(*) {}) FROM ({}) AS repeated").format(all_rows, keys)
+            sample = _sample_query(all_rows, sql.SQL("{} IN ({})").format(c, keys))
+            checks.append((col, "ERROR", "DUPLICATE", counts, {}, sample))
     return checks
 
 
@@ -86,15 +102,17 @@ def run_checks(conn, process_id: str, checks: list) -> list:
     """Выполняет проверки, возвращает только найденные проблемы."""
     found = []
     with conn.cursor() as cur:
-        for column, severity, issue, query, params in checks:
-            cur.execute(query, {"process_id": str(process_id), **params})
+        for column, severity, issue, query, params, sample in checks:
+            arguments = {"process_id": str(process_id), **params}
+            cur.execute(query, arguments)
             bad, total = cur.fetchone()
             if not bad:
                 continue
             if severity == "WARNING" and issue in ("EMPTY", "EMPTY_CONDITIONAL"):
                 if (total - bad) * 100 >= total * MIN_FILLED_PERCENT:
                     continue
-            found.append((column, severity, issue, bad, total))
+            cur.execute(sample, arguments)
+            found.append(Finding(column, severity, issue, bad, total, [line for line, in cur.fetchall()]))
     return found
 
 

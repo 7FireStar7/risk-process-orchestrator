@@ -78,6 +78,11 @@ async function updateRun({navigate = false} = {}) {
       showKeyConflicts();
     } else if (current.innerHTML !== next.innerHTML && !current.contains(document.activeElement)) {
       const scrollPositions = Array.from(current.querySelectorAll(".scroll"), table => table.scrollLeft);
+      const openDisclosures = new Set(Array.from(current.querySelectorAll("details[open][data-disclosure]"),
+        disclosure => disclosure.dataset.disclosure));
+      next.querySelectorAll("details[data-disclosure]").forEach(disclosure => {
+        disclosure.open = openDisclosures.has(disclosure.dataset.disclosure);
+      });
       current.replaceWith(next);
       next.querySelectorAll(".scroll").forEach((table, i) => { table.scrollLeft = scrollPositions[i] ?? 0; });
       showKeyConflicts();

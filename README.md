@@ -25,7 +25,7 @@ flowchart LR
 ## Быстрый старт (Windows)
 
 1. Установить Python 3.1x и PostgreSQL. В pgAdmin создать базу `orchestrator`.
-2. В новой пустой базе выполнить по порядку `db/001_schema.sql`, `db/003_rule_required_when.sql`, `db/005_multi_table.sql`, `db/006_service_schemas.sql`, `db/007_identifier_types.sql`, `db/008_validation_sentinels.sql`.
+2. В новой пустой базе выполнить по порядку `db/001_schema.sql`, `db/003_rule_required_when.sql`, `db/005_multi_table.sql`, `db/006_service_schemas.sql`, `db/007_identifier_types.sql`, `db/008_validation_sentinels.sql`, `db/009_issue_source_lines.sql`.
 3. Создать окружение и установить зависимости:
    ```
    python -m venv .venv
@@ -48,6 +48,8 @@ flowchart LR
 > Если `python.exe` не найден, сначала выполните `python -m venv .venv` в этой папке и повторите установку. `start_all.bat` сам использует Python из `.venv`.
 
 Для базы, где уже применена `006`, согласуйте окно обновления и остановите сервисы перед запуском `007` и `008`. Миграция `007` меняет типы четырёх столбцов в `stg` и восстанавливает значения из `raw` для уже загруженных строк. Начальный скрипт `001` пересоздаёт таблицы журнала запусков и предназначен для установки в пустую базу.
+
+Если база уже настроена по `008`, выполните только `db/009_issue_source_lines.sql` и перезапустите сервисы. В новых запусках номера строк исходного файла будут доступны в карточке запуска, в блоке «Найденные проблемы».
 
 На macOS запустите в трёх терминалах из корня проекта с активированным виртуальным окружением `source .venv/bin/activate`:
 

@@ -85,6 +85,13 @@ code, .mono { font-family: Consolas, monospace; font-size: .9em; }
 .run-meta { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 16px 0 0; }
 .run-meta dt { color: var(--muted); font-size: 13px; }
 .run-meta dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.tabular { font-variant-numeric: tabular-nums; }
+.issue-location { min-width: 148px; text-align: right; }
+.issue-location details { font-size: 13px; margin-top: 4px; }
+.issue-location summary { color: var(--accent); }
+.issue-location details > :not(summary) { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.issue-lines { max-width: 32ch; margin-inline-start: auto; }
+.issue-file { color: var(--muted); }
 .job { margin-bottom: 13px; }
 .job-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 7px; }
 .job-head code { overflow-wrap: anywhere; }

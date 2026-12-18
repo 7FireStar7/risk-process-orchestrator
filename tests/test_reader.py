@@ -23,6 +23,7 @@ class ReaderTests(unittest.TestCase):
         res = read_file(str(p), fmt)
         self.assertEqual(len(res.rows), 2)
         self.assertEqual(res.lines_blank, 2)
+        self.assertEqual(res.source_lines, [2, 5])
 
     def test_bad_row_length_is_counted_not_loaded(self):
         fmt = dict(delimiter=";", encoding="utf-8")
@@ -30,6 +31,7 @@ class ReaderTests(unittest.TestCase):
         write_raw(p, "a;b;c\r\n1;2;3\r\n1;2\r\n")
         res = read_file(str(p), fmt)
         self.assertEqual((len(res.rows), res.rows_bad_length), (1, 1))
+        self.assertEqual(res.bad_length_lines, [3])
 
     def test_quotes_and_newlines_inside_values(self):
         fmt = dict(delimiter="$", encoding="utf-8")
@@ -39,6 +41,7 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(res.header, ["id", "name"])
         self.assertEqual(res.rows[0][1], "line one\r\nline two")
         self.assertEqual(res.rows[1][1], 'say "hi"')
+        self.assertEqual(res.source_lines, [2, 4])
 
     def test_wrapped_format_fallback(self):
         fmt = dict(delimiter="$", encoding="utf-8", expected_columns=3, allow_wrapped_fallback=True)
@@ -48,3 +51,4 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(res.mode, "wrapped")
         self.assertEqual(res.header, ["id", "name", "note"])
         self.assertEqual(len(res.rows), 1)
+        self.assertEqual(res.source_lines, [2])

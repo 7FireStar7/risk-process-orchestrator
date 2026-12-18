@@ -39,24 +39,24 @@ class DateValidationTests(unittest.TestCase):
         self.assertEqual(set(FORMATS), set(DATE_SPEC))
         for date_format, (valid, impossible, expected) in FORMATS.items():
             with self.subTest(date_format=date_format), self.conn.transaction(force_rollback=True):
-                self.conn.execute("CREATE TEMP TABLE raw_dates (process_id uuid, row_num integer, value text)")
+                self.conn.execute("CREATE TEMP TABLE raw_dates (process_id uuid, row_num integer, __rpo_csv_line int, value text)")
                 pg_type = DATE_SPEC[date_format][0]
                 self.conn.execute(f"CREATE TEMP TABLE stg_dates (process_id uuid, row_num integer, value {pg_type})")
                 header = ["value"]
                 rules = [date_rule("value", "ERROR", date_format)]
-                copy_rows(self.conn, "dates", self.pid, header, [[valid], [impossible], ["wrong"], ["None"]])
+                copy_rows(self.conn, "dates", self.pid, header, [[valid], [impossible], ["wrong"], ["None"]], [2, 4, 17, 18])
 
                 issues = run_checks(self.conn, self.pid, build_checks("dates", rules, header))
                 self.assertEqual(issues, [
-                    ("value", "ERROR", "EMPTY", 1, 4),
-                    ("value", "ERROR", "BAD_DATE_FORMAT", 1, 4),
-                    ("value", "ERROR", "BAD_DATE_VALUE", 1, 4),
+                    ("value", "ERROR", "EMPTY", 1, 4, [18]),
+                    ("value", "ERROR", "BAD_DATE_FORMAT", 1, 4, [17]),
+                    ("value", "ERROR", "BAD_DATE_VALUE", 1, 4, [4]),
                 ])
                 self.assertEqual(stage_rows(self.conn, "dates", self.pid, header, rules), (1, 3, 4))
                 self.assertEqual(self.conn.execute("SELECT row_num, value FROM stg_dates").fetchall(), [(1, expected)])
 
     def test_warning_date_becomes_null_and_error_date_rejects_only_its_row(self):
-        self.conn.execute("CREATE TEMP TABLE raw_dates (process_id uuid, row_num integer, required text, optional text)")
+        self.conn.execute("CREATE TEMP TABLE raw_dates (process_id uuid, row_num integer, __rpo_csv_line int, required text, optional text)")
         self.conn.execute("CREATE TEMP TABLE stg_dates (process_id uuid, row_num integer, required date, optional timestamp)")
         header = ["required", "optional"]
         rules = [date_rule("required", "ERROR"),
@@ -65,12 +65,12 @@ class DateValidationTests(unittest.TestCase):
             ["2030-01-01", "2000-01-01 08:00:00"],
             ["2030-02-31", "2000-01-01 08:00:00"],
             ["2030-01-01", "2000-01-01 24:15:00"],
-        ])
+        ], [2, 5, 6])
 
         issues = run_checks(self.conn, self.pid, build_checks("dates", rules, header))
         self.assertEqual(issues, [
-            ("required", "ERROR", "BAD_DATE_VALUE", 1, 3),
-            ("optional", "WARNING", "BAD_DATE_VALUE", 1, 3),
+            ("required", "ERROR", "BAD_DATE_VALUE", 1, 3, [5]),
+            ("optional", "WARNING", "BAD_DATE_VALUE", 1, 3, [6]),
         ])
         self.assertIn("optional — 2", validation_message(self.conn, self.pid, "dates", rules, header, issues))
         self.assertEqual(stage_rows(self.conn, "dates", self.pid, header, rules), (2, 1, 3))
@@ -78,7 +78,7 @@ class DateValidationTests(unittest.TestCase):
                          [(1, datetime(2000, 1, 1, 8)), (3, None)])
 
     def test_fractional_seconds_do_not_extend_past_end_of_day(self):
-        self.conn.execute("CREATE TEMP TABLE raw_dates (process_id uuid, row_num integer, value text)")
+        self.conn.execute("CREATE TEMP TABLE raw_dates (process_id uuid, row_num integer, __rpo_csv_line int, value text)")
         self.conn.execute("CREATE TEMP TABLE stg_dates (process_id uuid, row_num integer, value timestamp)")
         header = ["value"]
         rules = [date_rule("value", "ERROR", "YYYY-MM-DD HH:MI:SS.MS")]
@@ -87,10 +87,10 @@ class DateValidationTests(unittest.TestCase):
             ["2000-02-29 23:59:60.000001"],
             ["2000-02-29 23:59:60.000000"],
             ["2000-02-29 24:00:00.000000"],
-        ])
+        ], [2, 3, 4, 5])
 
         self.assertEqual(run_checks(self.conn, self.pid, build_checks("dates", rules, header)),
-                         [("value", "ERROR", "BAD_DATE_VALUE", 1, 4)])
+                         [("value", "ERROR", "BAD_DATE_VALUE", 1, 4, [3])])
         self.assertEqual(stage_rows(self.conn, "dates", self.pid, header, rules), (3, 1, 4))
         self.assertEqual(self.conn.execute("SELECT row_num, value FROM stg_dates ORDER BY row_num").fetchall(), [
             (1, datetime(2000, 2, 29, 12, 1, 0, 999999)),

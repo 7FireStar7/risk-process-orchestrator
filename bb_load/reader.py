@@ -18,8 +18,13 @@ class ReadResult:
     lines_blank: int = 0            # пустых строк (пропущено)
     rows_bad_length: int = 0        # записей с неверным числом полей (отброшено)
     stray_quotes: int = 0           # одиночных кавычек внутри значений (удалено)
-    bad_samples: list = field(default_factory=list)
+    source_lines: list[int] = field(default_factory=list)
+    bad_length_lines: list[int] = field(default_factory=list)
+    stray_quote_lines: list[int] = field(default_factory=list)
     mode: str = "standard"          # standard | wrapped (запасной разбор)
+
+
+ISSUE_LINE_LIMIT = 50
 
 
 def _is_blank(line: str) -> bool:
@@ -38,7 +43,9 @@ def read_plain(path: str, fmt: dict) -> ReadResult:
     res.lines_total = text.count("\n") + 1
     rd = csv.reader(io.StringIO(text, newline=""), delimiter=fmt["delimiter"])
     header = None
+    start_line = 1
     for rec in rd:
+        line, start_line = start_line, rd.line_num + 1
         if header is None:
             header = [h.strip() for h in rec]
             res.header = header
@@ -48,10 +55,11 @@ def read_plain(path: str, fmt: dict) -> ReadResult:
             continue
         if len(rec) != len(header):
             res.rows_bad_length += 1
-            if len(res.bad_samples) < 3:
-                res.bad_samples.append(f"полей {len(rec)}, ожидалось {len(header)}: {rec[:3]}")
+            if len(res.bad_length_lines) < ISSUE_LINE_LIMIT:
+                res.bad_length_lines.append(line)
             continue
         res.rows.append(rec)
+        res.source_lines.append(line)
     return res
 
 
@@ -72,18 +80,20 @@ def read_wrapped(path: str, fmt: dict) -> ReadResult:
     """Формат cbonds: разделитель '$', запись обёрнута в кавычки,
     в конце ';', в значениях бывают переносы строк и одиночные кавычки."""
     text = _read_text(path, fmt["encoding"])
-    lines = text.replace("\r\n", "\n").split("\n")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     res = ReadResult(header=[], rows=[], lines_total=len(lines))
     delim = fmt["delimiter"]
     expected = fmt.get("expected_columns")
 
-    def parse(record_text: str):
+    def parse(record_text: str, line: int):
         cleaned, n = _STRAY.subn("", record_text)
         res.stray_quotes += n
+        if n and len(res.stray_quote_lines) < ISSUE_LINE_LIMIT:
+            res.stray_quote_lines.append(line)
         return next(csv.reader([cleaned], delimiter=delim, quotechar='"'))
 
-    buf, count, need = [], 0, None
-    for line in lines:
+    buf, count, need, start_line = [], 0, None, 0
+    for line_number, line in enumerate(lines, 1):
         if _is_blank(line):
             res.lines_blank += 1
             continue
@@ -92,20 +102,24 @@ def read_wrapped(path: str, fmt: dict) -> ReadResult:
             res.header = [h.strip() for h in next(csv.reader([piece], delimiter=delim))]
             need = (expected or len(res.header)) - 1   # столько разделителей в записи
             continue
+        if not buf:
+            start_line = line_number
         buf.append(piece)
         count += piece.count(delim)
         if count >= need:
-            rec = parse("\n".join(buf))
+            rec = parse("\n".join(buf), start_line)
             if len(rec) == len(res.header):
                 res.rows.append(rec)
+                res.source_lines.append(start_line)
             else:
                 res.rows_bad_length += 1
-                if len(res.bad_samples) < 3:
-                    res.bad_samples.append(f"полей {len(rec)}, ожидалось {len(res.header)}")
+                if len(res.bad_length_lines) < ISSUE_LINE_LIMIT:
+                    res.bad_length_lines.append(start_line)
             buf, count = [], 0
     if buf:                                  # хвост без завершения
         res.rows_bad_length += 1
-        res.bad_samples.append("незавершённая запись в конце файла")
+        if len(res.bad_length_lines) < ISSUE_LINE_LIMIT:
+            res.bad_length_lines.append(start_line)
     return res
 
 

@@ -56,7 +56,17 @@ class RenderTests(unittest.TestCase):
         page = dash.render_run((proc, [], issues))
 
         for expected in ("6889 из 15726 (43,8%)", "4 из 10 (40,0%)", "1 из 5", "0 из 0"):
-            self.assertIn(f'<td class="nowrap">{expected}</td>', page)
+            self.assertIn(f'<span class="nowrap tabular">{expected}</span>', page)
+
+    def test_numeric_issue_shows_physical_line_and_source_filename(self):
+        params = {"jobs": [{"file": "trades_02.csv", "table": "trades", "service": "bi_load"}]}
+        proc = (PID, "ERROR", NOW, NOW, NOW, params)
+        issues = [("ERROR", "validate", "trade_id", "NOT_NUMBER", 1, 5, "trades", "bi_load", [17])]
+
+        page = dash.render_run((proc, [], issues))
+
+        self.assertIn("Строка CSV 17", page)
+        self.assertIn('<code class="issue-file">trades_02.csv</code>', page)
 
     def test_shared_source_shows_each_service_but_lists_one_file(self):
         table = "cbonds_tradings_stocks"

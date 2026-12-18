@@ -14,7 +14,7 @@ from bb_load.reader import read_file
 from bb_load.loader import ensure_raw_table, copy_rows, exact_duplicate_rows
 from bb_load.validator import structural_issues, build_checks, run_checks, validation_message
 from bb_load.stager import ensure_stg_table, stage_message, stage_rows
-from orchestrator.db import mark_process_complete
+from orchestrator.db import mark_process_complete, write_issues
 
 STEPS = [("read", 1), ("load", 2), ("validate", 3), ("stage", 4)]
 
@@ -23,14 +23,6 @@ def start_step(conn, sid):
     conn.execute("UPDATE step_run SET status='IN_PROGRESS', started_at=clock_timestamp() "
                  "WHERE step_id=%s", (sid,))
     conn.commit()
-
-
-def write_issues(conn, pid, sid, table, issues):
-    with conn.cursor() as cur:
-        cur.executemany(
-            "INSERT INTO validation_issue (process_id, step_id, table_name, column_name, "
-            "severity, issue_type, rows_bad, rows_total) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-            [(str(pid), sid, table, c, s, t, b, n) for c, s, t, b, n in issues])
 
 
 def finish_step(conn, sid, message=None, read=None, loaded=None, rejected=None, status=None):
@@ -53,7 +45,7 @@ def process(conn, pid, sids, table, entry, path):
         return
     rules = load_rules(conn, table)
     issues = structural_issues(rules, res)
-    write_issues(conn, pid, sids["read"], table, issues)
+    write_issues(conn, pid, sids["read"], table, [issue._asdict() for issue in issues])
     finish_step(conn, sids["read"],
                 f"режим: {res.mode}, строк данных: {len(res.rows)}, пустых строк пропущено: {res.lines_blank}",
                 read=len(res.rows) + res.rows_bad_length, rejected=res.rows_bad_length)
@@ -64,7 +56,7 @@ def process(conn, pid, sids, table, entry, path):
     start_step(conn, sids["load"])
     try:
         ensure_raw_table(conn, table, res.header)
-        n = copy_rows(conn, table, pid, res.header, res.rows)
+        n = copy_rows(conn, table, pid, res.header, res.rows, res.source_lines)
     except Exception as e:
         conn.rollback()
         finish_step(conn, sids["load"], f"ошибка загрузки: {e}", status="ERROR")
@@ -75,7 +67,7 @@ def process(conn, pid, sids, table, entry, path):
     try:
         duplicates = exact_duplicate_rows(conn, table, pid, res.header)
         found = run_checks(conn, pid, build_checks(table, rules, res.header, duplicates=duplicates))
-        write_issues(conn, pid, sids["validate"], table, found)
+        write_issues(conn, pid, sids["validate"], table, [issue._asdict() for issue in found])
         message = validation_message(conn, pid, table, rules, res.header, found, duplicates=duplicates)
     except Exception as e:
         conn.rollback()

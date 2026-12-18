@@ -282,5 +282,5 @@ def api_process(process_id: str):
                    "duration_ms": s[4], "rows_read": s[5], "rows_loaded": s[6],
                    "rows_rejected": s[7], "message": s[8]} for s in steps],
         "issues": [{"severity": i[0], "service": i[7], "table": i[6], "step": i[1], "column": i[2], "issue_type": i[3],
-                    "rows_bad": i[4], "rows_total": i[5]} for i in issues],
+                    "rows_bad": i[4], "rows_total": i[5], "source_lines": i[8]} for i in issues],
     }

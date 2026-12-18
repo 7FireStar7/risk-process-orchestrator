@@ -62,8 +62,11 @@ class FillThresholdTests(unittest.TestCase):
         conn = MagicMock()
         cursor = conn.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [(bad, total) for _, _, _, bad, total, _ in cases]
-        checks = [(column, severity, issue, "SELECT counts", {}) for column, severity, issue, _, _, _ in cases]
+        cursor.fetchall.return_value = [(17,)]
+        checks = [(column, severity, issue, "SELECT counts", {}, "SELECT lines")
+                  for column, severity, issue, _, _, _ in cases]
 
         self.assertEqual(run_checks(conn, "process-id", checks), [
-            (column, severity, issue, bad, total) for column, severity, issue, bad, total, expected in cases if expected
+            (column, severity, issue, bad, total, [17])
+            for column, severity, issue, bad, total, expected in cases if expected
         ])

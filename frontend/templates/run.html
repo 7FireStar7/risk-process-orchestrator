@@ -39,9 +39,26 @@
   <div class="section-head"><h2>Найденные проблемы: {{ issues|length }}</h2></div>
   <div class="scroll" tabindex="0" role="region" aria-label="Таблица найденных проблем"><table>
     <thead><tr><th>Серьёзность</th><th>Сервис</th><th>Таблица</th><th>Шаг</th><th>Столбец</th><th>Тип</th><th>Строк</th></tr></thead>
-    <tbody>{% for severity, step, column, kind, bad, total, table, service in issues %}
+    <tbody>{% for issue in issues %}
+      {% set severity, step, column, kind, bad, total, table, service = issue[:8] %}
+      {% set lines = issue[8] if issue|length > 8 else none %}
+      {% set filename = issue_files.get((service, table)) %}
       <tr><td>{{ badge(severity) }}</td><td>{{ service_label(service) or '—' }}</td><td class='mono'>{{ table or '—' }}</td><td>{{ step or '—' }}</td>
-        <td><code>{{ column or '—' }}</code></td><td>{{ kind }}</td><td class="nowrap">{{ fmt_issue_rows(kind, bad, total) }}</td></tr>
+        <td><code>{{ column or '—' }}</code></td><td>{{ kind }}</td>
+        <td class="issue-location"><span class="nowrap tabular">{{ fmt_issue_rows(kind, bad, total) }}</span>
+          {% if lines %}
+          <details data-disclosure="{{ [service, table, step, column, kind]|tojson|forceescape }}">
+            <summary>
+              {% if lines|length == 1 %}Строка CSV {{ lines[0] }}
+              {% elif lines|length == issue_line_limit %}Первые {{ issue_line_limit }} строк CSV
+              {% else %}Номера строк CSV{% endif %}
+            </summary>
+            {% if filename %}<code class="issue-file">{{ filename }}</code>{% endif %}
+            {% if lines|length > 1 %}<span class="issue-lines tabular">{{ lines|join(', ') }}</span>{% endif %}
+            <span class="muted">Нумерация с заголовком</span>
+          </details>
+          {% endif %}
+        </td></tr>
     {% endfor %}</tbody>
   </table></div>
 </section>

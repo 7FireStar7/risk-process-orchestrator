@@ -19,6 +19,7 @@ import psycopg
 from psycopg import sql
 
 from bb_load.config import db_conninfo, load_env
+from bb_load.reader import ISSUE_LINE_LIMIT
 
 PORT = 8080
 RUN_LIMIT = 50
@@ -90,7 +91,7 @@ def fetch_run(conn, pid):
         "ORDER BY step_order", (pid,)).fetchall()
     issues = conn.execute(
         "SELECT i.severity, s.step_name, i.column_name, i.issue_type, i.rows_bad, i.rows_total, "
-        "i.table_name, s.service "
+        "i.table_name, s.service, i.source_lines "
         "FROM validation_issue i LEFT JOIN step_run s ON s.step_id = i.step_id "
         "WHERE i.process_id = %s ORDER BY i.table_name, s.service, i.severity, i.column_name", (pid,)).fetchall()
     return proc, steps, issues
@@ -145,6 +146,7 @@ def short_tables(names):
 
 templates.globals.update(status_class=STATUS_CLASS, service_label=service_label,
                          fmt_dt=fmt_dt, fmt_ms=fmt_ms, fmt_issue_rows=fmt_issue_rows, short_tables=short_tables,
+                         issue_line_limit=ISSUE_LINE_LIMIT,
                          style_version=sha256((FRONTEND / "static" / "dashboard.css").read_bytes()).hexdigest()[:12],
                          script_version=sha256((FRONTEND / "static" / "dashboard.js").read_bytes()).hexdigest()[:12])
 
@@ -174,8 +176,9 @@ def render_run(data, *, export_available=False):
     proc, steps, issues = data
     pid, status, created, _, _, params = proc
     params = params or {}
-    jobs = params.get("jobs") or ([{"file": params.get("file")}] if params.get("table") else [])
+    jobs = params.get("jobs") or ([params] if params.get("table") else [])
     files = list(dict.fromkeys(job["file"] for job in jobs if job.get("file")))
+    issue_files = {(job.get("service"), job.get("table")): job.get("file") for job in jobs}
     groups = {}
     for step in steps:
         groups.setdefault((step[1], step[9]), []).append(step)
@@ -183,7 +186,7 @@ def render_run(data, *, export_available=False):
               or any(step[3] == "IN_PROGRESS" for step in steps))
     return templates.get_template("run.html").render(
         title="Запуск " + str(pid)[:8], pid=pid, status=status, created=created,
-        files=files, job_count=len(jobs), groups=groups, issues=issues,
+        files=files, job_count=len(jobs), groups=groups, issues=issues, issue_files=issue_files,
         active=active, export_available=export_available,
         report_ready=run_report_ready(data))
 

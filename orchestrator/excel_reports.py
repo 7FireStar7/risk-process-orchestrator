@@ -113,7 +113,7 @@ def export_run(data):
         issue_sheet = book.add_worksheet("Проблемы")
         if issues:
             issue_rows = [(service_label(service), table, step, column, kind, severity, bad, total)
-                          for severity, step, column, kind, bad, total, table, service in issues]
+                          for severity, step, column, kind, bad, total, table, service, *_ in issues]
             _write_table(book, issue_sheet, 0,
                          ("Сервис", "Таблица", "Шаг", "Столбец", "Тип", "Серьёзность", "Затронуто", "Всего строк"),
                          (32, 54, 13, 32, 24, 18, 14, 16), issue_rows, status_column=5)

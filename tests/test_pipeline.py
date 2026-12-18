@@ -72,13 +72,14 @@ class PipelineTests(unittest.TestCase):
                                 issues=[{"column": None, "severity": "ERROR", "issue_type": "NO_DATA"}]), ""
         self.assertFalse(run_job(conn, PID, make_job("svc", "t", 1), "u", call))
         self.assertEqual(calls, ["read"])
-        self.assertEqual(conn.issue_batches, [[(PID, 1, "t", None, "ERROR", "NO_DATA", None, None)]])
+        self.assertEqual(conn.issue_batches, [[(PID, 1, "t", None, "ERROR", "NO_DATA", None, None, None)]])
 
     def test_validation_issues_for_one_step_use_one_batch(self):
         conn = FakeConn()
         issues = [
             {"column": "price", "severity": "WARNING", "issue_type": "EMPTY", "rows_bad": 2, "rows_total": 10},
-            {"column": "settlement", "severity": "WARNING", "issue_type": "BAD_DATE_FORMAT", "rows_bad": 1, "rows_total": 10},
+            {"column": "settlement", "severity": "WARNING", "issue_type": "BAD_DATE_FORMAT", "rows_bad": 1,
+             "rows_total": 10, "source_lines": [17]},
         ]
 
         def call(url, step, pid, table, path):
@@ -87,8 +88,8 @@ class PipelineTests(unittest.TestCase):
 
         self.assertTrue(run_job(conn, PID, make_job("svc", "t", 1), "u", call))
         self.assertEqual(conn.issue_batches, [[
-            (PID, 3, "t", "price", "WARNING", "EMPTY", 2, 10),
-            (PID, 3, "t", "settlement", "WARNING", "BAD_DATE_FORMAT", 1, 10),
+            (PID, 3, "t", "price", "WARNING", "EMPTY", 2, 10, None),
+            (PID, 3, "t", "settlement", "WARNING", "BAD_DATE_FORMAT", 1, 10, [17]),
         ]])
         self.assertEqual(conn.steps[3][0], "WARNING")
 

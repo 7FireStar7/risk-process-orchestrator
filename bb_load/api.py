@@ -62,6 +62,7 @@ class Issue(BaseModel):
     issue_type: str
     rows_bad: Optional[int] = None
     rows_total: Optional[int] = None
+    source_lines: list[int] | None = None
 
 
 class StepResult(BaseModel):
@@ -98,8 +99,7 @@ def _worst(issues: list) -> str:
 
 
 def _issues(items: list) -> list:
-    return [Issue(column=c, severity=s, issue_type=t, rows_bad=b, rows_total=n)
-            for c, s, t, b, n in items]
+    return [Issue(**finding._asdict()) for finding in items]
 
 
 def _rows_in_raw(conn, table: str, cid: str) -> int:
@@ -123,7 +123,7 @@ def _step_load(conn, cid, table, entry, rules, path) -> StepResult:
     ensure_raw_table(conn, table, res.header)
     conn.execute(sql.SQL("DELETE FROM {} WHERE process_id = %s")
                  .format(sql.Identifier(raw_name(table))), (cid,))
-    n = copy_rows(conn, table, cid, res.header, res.rows)
+    n = copy_rows(conn, table, cid, res.header, res.rows, res.source_lines)
     return StepResult(step="load", status="OK", message=f"загружено в {raw_name(table)}",
                       rows_read=n, rows_loaded=n)
 

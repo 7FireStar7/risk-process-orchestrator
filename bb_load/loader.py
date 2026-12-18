@@ -1,6 +1,8 @@
 """Загрузка прочитанных строк в сырую таблицу raw_<таблица> (все столбцы - text)."""
 from psycopg import sql
 
+SOURCE_LINE_COLUMN = "__rpo_csv_line"
+
 
 def raw_name(table: str) -> str:
     return "raw_" + table
@@ -27,9 +29,13 @@ def raw_source(table, duplicates=()):
 
 def ensure_raw_table(conn, table: str, header: list) -> None:
     raw = raw_name(table)
+    if SOURCE_LINE_COLUMN in header:
+        raise ValueError(f"Имя столбца {SOURCE_LINE_COLUMN} зарезервировано")
     with conn.cursor() as cur:
         cur.execute(sql.SQL("CREATE TABLE IF NOT EXISTS {} (process_id uuid NOT NULL, "
                             "row_num int NOT NULL)").format(sql.Identifier(raw)))
+        cur.execute(sql.SQL("ALTER TABLE {} ADD COLUMN IF NOT EXISTS {} int").format(
+            sql.Identifier(raw), sql.Identifier(SOURCE_LINE_COLUMN)))
         for col in header:
             cur.execute(sql.SQL("ALTER TABLE {} ADD COLUMN IF NOT EXISTS {} text")
                         .format(sql.Identifier(raw), sql.Identifier(col)))
@@ -37,13 +43,13 @@ def ensure_raw_table(conn, table: str, header: list) -> None:
                     .format(sql.Identifier("ix_" + raw + "_pid"), sql.Identifier(raw)))
 
 
-def copy_rows(conn, table: str, process_id: str, header: list, rows: list) -> int:
+def copy_rows(conn, table: str, process_id: str, header: list, rows: list, source_lines: list[int]) -> int:
     """Пакетная загрузка через COPY. Значения не меняются."""
-    cols = ["process_id", "row_num"] + header
+    cols = ["process_id", "row_num", SOURCE_LINE_COLUMN] + header
     q = sql.SQL("COPY {} ({}) FROM STDIN").format(
         sql.Identifier(raw_name(table)),
         sql.SQL(", ").join(sql.Identifier(c) for c in cols))
     with conn.cursor() as cur, cur.copy(q) as cp:
-        for i, r in enumerate(rows, 1):
-            cp.write_row([str(process_id), i] + r)
+        for i, (row, line) in enumerate(zip(rows, source_lines, strict=True), 1):
+            cp.write_row([str(process_id), i, line, *row])
     return len(rows)
